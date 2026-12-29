@@ -316,6 +316,8 @@ def run_pipeline(
             pt_cmd.append("--testmon")
         elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
             pt_cmd.extend(["-n", "4", "--dist", "loadscope"])
+        if effective_sym and not pytest_targets:
+            pt_cmd.extend(["-m", "not symbolic"])
         pt_cmd.extend(pytest_targets or [])
         pt_rc, pt_out = _run_subprocess(pt_cmd)
         pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
