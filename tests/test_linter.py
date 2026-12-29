@@ -254,9 +254,20 @@ class SolverKernel(CuteKernel[SolverSpec]):
         _ = r.tolist()
         _ = r.to("cpu")
         _ = r.cuda()
+        _ = r.__dlpack__()
+        _ = bool(r)
+        print(r)
         return float(r.item())
 """
-    assert _codes(bad_comm).count("KC401") == 4
+    assert _codes(bad_comm).count("KC401") == 7
+
+    bad_any_param = """
+class WeakKernel(CuteKernel[WeakSpec]):
+    @cute.jit
+    def launch(self, a: Any, stream: CuteStreamLike) -> None:
+        _ = (a, stream)
+"""
+    assert "KC504" in _codes(bad_any_param)
 
     exempted = """
 class SolverKernel(CuteKernel[SolverSpec]):

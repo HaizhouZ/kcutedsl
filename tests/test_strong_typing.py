@@ -55,8 +55,8 @@ class WeakKernel(CuteKernel[Any]):
 """
     kc504 = [d for d in lint_source(weak_src) if d.code == "KC504"]
     msgs = "\n".join(d.message for d in kc504)
-    assert len(kc504) >= 3
-    assert "stream: Any" in msgs
+    assert len(kc504) == 5
+    assert "Parameter typed ': Any'" in msgs
     assert "Weak capability view" in msgs
 
 

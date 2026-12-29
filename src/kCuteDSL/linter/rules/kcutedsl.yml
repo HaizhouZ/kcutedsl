@@ -121,6 +121,12 @@ rule:
     - pattern: $OBJ.to("cuda")
     - pattern: $OBJ.to(device="cpu")
     - pattern: $OBJ.to(device="cuda")
+    - pattern: $OBJ.__dlpack__($$$)
+    - pattern: $OBJ.__dlpack_device__()
+    - pattern: print($$$)
+    - pattern: bool($$$)
+    - pattern: str($$$)
+    - pattern: repr($$$)
   all:
     - any:
         - inside:
@@ -174,13 +180,30 @@ rule:
     - kind: subscript
   regex: "^(GMemRead|GMemWrite|GMemReadWrite|GMemAtomicWrite|SMemProducer|SMemConsumer|SMemReadView|RMemAccum)\\[Any\\]$"
 ---
-id: KC504-weak-stream
+id: KC504-weak-param
 language: python
 severity: error
-message: "Stream parameter 'stream: Any' is forbidden; use 'CuteStreamLike' or 'CudaStream'."
+message: "Parameter typed ': Any' inside launch/@cute.jit/@cute.kernel is forbidden; use CuteTensorLike, CuteStreamLike, or typed capability views."
 rule:
   kind: typed_parameter
-  regex: "^stream\\s*:\\s*Any$"
+  all:
+    - regex: ":\\s*Any$"
+    - not:
+        regex: "^\\*"
+  any:
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has:
+          field: name
+          regex: "^launch(_|$)"
+    - inside:
+        kind: decorated_definition
+        stopBy: end
+        has:
+          kind: decorator
+          regex: "@(cutlass\\.)?cute\\.(kernel|jit)"
+    - regex: "^stream\\s*:\\s*Any$"
 ---
 id: KA202-cast
 language: python
