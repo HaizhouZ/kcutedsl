@@ -1,6 +1,6 @@
 ---
 name: kcutedsl-verify
-description: Run the unified kcutedsl check/run verification triage loop, manage progressive [tool.kcutedsl] baselines, and resolve anti-cheating & sealed-module CI findings (KA101-KA404).
+description: Run the unified kcutedsl check verification triage loop and resolve anti-cheating & sealed-module CI findings (KA101-KA404).
 contract:
   applies_to: [ci_gate, sealed_module]
   handles_stages: [audit]

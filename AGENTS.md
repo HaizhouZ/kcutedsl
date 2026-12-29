@@ -36,4 +36,4 @@ uv run --no-sync kcutedsl check --strict-ci
 - `skills/kcutedsl-authoring/SKILL.md` — Canonical OOP layers, `SmemArena`, `@cute.jit` helpers, `@cute.extern`, scaffolder, & `KC*` rules.
 - `skills/kcutedsl-aot-graph/SKILL.md` — `AotSpec`, `@variants(...)`, `--emit-stubs`, `--emit-cmake`, `CudaStream`/`CudaEvent`, and stale-guarded `CudaGraphRunner`.
 - `skills/kcutedsl-testing/SKILL.md` — Hypothesis PBT, `RuleBasedStateMachine`, GPU differential/Graph checks, and CrossHair `@symbolic_verified`.
-- `skills/kcutedsl-verify/SKILL.md` — Unified `kcutedsl check`/`run` triage loop, progressive baselines, and anti-cheating audit (`KA101`–`KA404`).
+- `skills/kcutedsl-verify/SKILL.md` — Unified `kcutedsl check` triage loop and anti-cheating / sealed-module audit (`KA101`–`KA404`).

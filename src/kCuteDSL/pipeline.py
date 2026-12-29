@@ -1,4 +1,4 @@
-"""Unified staged verification & Agent triage pipeline (``kcutedsl run`` / ``kcutedsl check``)."""
+"""Unified staged verification & Agent triage pipeline (``kcutedsl check``)."""
 
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ class PipelineReport:
 
     def format_text(self) -> str:
         lines = [
-            f"kcutedsl-run targets={self.targets} overall_ok={self.overall_ok}",
+            f"kcutedsl-check targets={self.targets} overall_ok={self.overall_ok}",
             f"graph_summary={self.graph_summary}",
         ]
         for st in self.stages:

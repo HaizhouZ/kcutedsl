@@ -32,4 +32,4 @@ uv run kcutedsl check --strict-ci
 | `skills/kcutedsl-authoring/SKILL.md` | Authoring `Spec`/`Workspace`/`KernelComponent`/`CuteKernel` & `KC*` fixes |
 | `skills/kcutedsl-aot-graph/SKILL.md` | `AotSpec`, `@variants`, CMake/`--emit-stubs`, `CudaStream`/`CudaEvent`/`CudaGraphRunner` |
 | `skills/kcutedsl-testing/SKILL.md` | Hypothesis PBT, `RuleBasedStateMachine`, GPU differential/Graph & CrossHair |
-| `skills/kcutedsl-verify/SKILL.md` | Unified triage loop, legacy baselines, sealed-module CI (`KA*`) |
+| `skills/kcutedsl-verify/SKILL.md` | Unified `kcutedsl check` triage loop & sealed-module CI (`KA*`) |

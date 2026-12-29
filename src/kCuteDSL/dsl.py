@@ -57,6 +57,11 @@ else:
             def kernel(fn: Any) -> Any:
                 return fn
 
+            def __getattr__(self, name: str) -> Any:
+                raise RuntimeError(
+                    f"cute.{name} requires nvidia-cutlass-dsl (install with: uv sync --extra cuda)."
+                )
+
         cute = _CutePlaceholder()
 
 __all__ = ["cute", "cutlass"]

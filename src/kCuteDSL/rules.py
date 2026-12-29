@@ -157,7 +157,7 @@ _RAW_RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "KC505",
         "file_purity",
         "Multiple OOP layers in one file or non-canonical suffix.",
-        "Split into spec/workspace/components/kernel.py or <=120L @lightweight_kernel.",
+        "Split into spec/workspace/components/kernel.py (or @common_kernel in common.py).",
         "auth",
     ),
     (
@@ -261,8 +261,8 @@ _RAW_RULES: tuple[tuple[str, str, str, str, str], ...] = (
     (
         "KA404",
         "strict_ci_integrity",
-        "Weakened CI config (pyright, ignore_rules, baseline, skip, tach).",
-        "Restore strict pyright, remove ignore_rules/baseline/skips, ban tach cycles.",
+        "Weakened CI config (pyright, kcutedsl whitelist, tach exact/cycles, empty sealed list).",
+        "Restore strict pyright, whitelisted [tool.kcutedsl], enforced_modules, and tach exact.",
         "ver",
     ),
 )

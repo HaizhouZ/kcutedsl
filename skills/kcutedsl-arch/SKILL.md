@@ -16,7 +16,7 @@ Use this skill whenever designing project-level module boundaries, public packag
 
 1. **Module & Public-Interface Boundary Contracts -> `Tach` (`tach.toml`)**:
    - Declare `[[modules]]` (`path`, `depends_on`, `layer`, `utility`) and `[[interfaces]]` (`expose`, `from`) in `tach.toml`.
-   - Enforce with `uv run tach check` (automatically executed inside `uv run kcutedsl check` / `kcutedsl run` whenever `tach.toml` exists!).
+   - Enforce with `uv run tach check` (automatically executed inside `uv run kcutedsl check` whenever `tach.toml` exists!).
    - Use `uv run tach sync` to bootstrap/update `tach.toml` on legacy repositories, and `uv run tach show` to visualize the dependency graph.
 2. **Host Behavioral Contracts & Inherited Invariants (LSP) -> `icontract` (`kCuteDSL.contracts`)**:
    - Subclass `ContractBase` (wraps `icontract.DBC` + `ABC`) on abstract interfaces such as `PhysicsDomain` so `@invariant`, `@require`, and `@ensure` are **automatically inherited** by every concrete subclass.
