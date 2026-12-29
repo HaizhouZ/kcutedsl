@@ -57,7 +57,7 @@ uv run --no-sync kcutedsl aot examples.vec_add.kernel --dry-run --emit-cmake bui
 │   ├── ci.yml                       # Mandatory PR/push CI gate (lockfile + check --strict-ci)
 │   └── gpu-ci.yml                   # Self-hosted GPU AOT / CUDA Graph verification workflow
 ├── AGENTS.md                        # Repository governance & module classification rules
-├── LICENSE                          # MIT License
+├── LICENSE                          # MIT + No Capture License (MITNC-1.1)
 ├── tach.toml                        # Exact acyclic module & public-interface boundary config
 ├── sgconfig.yml                     # Root Rust ast-grep entrypoint (points to bundled rules/)
 ├── templates/                       # Downstream templates (AGENTS.template.md / ci.template.yml / CODEOWNERS.template)
@@ -84,4 +84,4 @@ uv run --no-sync kcutedsl aot examples.vec_add.kernel --dry-run --emit-cmake bui
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for full terms.
+MIT + No Capture License (`LicenseRef-MITNC-1.1`, source-available) — see [LICENSE](LICENSE) for full terms.
