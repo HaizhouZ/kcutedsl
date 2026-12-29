@@ -95,12 +95,13 @@ def test_ka404_blocks_weakened_strict_ci_config(tmp_path: Path) -> None:
     diags = audit_sealed_modules([], strict_ci=True, base_dir=tmp_path)
     ka404 = [d for d in diags if d.code == "KA404"]
     msgs = "\n".join(d.message for d in ka404)
-    assert len(ka404) == 5
+    assert len(ka404) == 6
     assert "ignore_rules" in msgs
     assert "baseline" in msgs
     assert "typeCheckingMode" in msgs
     assert "forbid_circular_dependencies" in msgs
     assert "exact = true" in msgs
+    assert "enforced_modules" in msgs
 
 
 def test_install_skills_all_installs_codeowners_template(tmp_path: Path) -> None:
@@ -209,3 +210,47 @@ def test_private_procedural_blocked_and_common_kernel_allowed(tmp_path: Path) ->
         "@common_kernel\n@cute.kernel\ndef bad_copy(src: cute.Tensor) -> None:\n    _ = src\n"
     )
     assert "KC103" in [d.code for d in lint_source(bad_common_raw)]
+
+
+def test_zero_fallback_and_untested_kernel_caught(tmp_path: Path) -> None:
+    """KA402 catches try/except fallback in sealed module; KA301 catches untested kernel."""
+    from kCuteDSL.audit import audit_paths
+
+    sealed = tmp_path / "src" / "ops" / "demo"
+    sealed.mkdir(parents=True)
+    (sealed / "spec.py").write_text(
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "from kCuteDSL.core import KernelSpec\n"
+        "@dataclass(frozen=True)\n"
+        "class DemoSpec(KernelSpec):\n"
+        "    n: int = 1\n",
+        encoding="utf-8",
+    )
+    (sealed / "kernel.py").write_text(
+        "from __future__ import annotations\n"
+        "from kCuteDSL.core import CuteKernel\n"
+        "try:\n"
+        "    from kCuteDSL.dsl import cute\n"
+        "except ImportError:\n"
+        "    cute = None\n"
+        "class UntestedDemoKernel(CuteKernel[DemoSpec]):\n"
+        "    def aot_signature(self) -> object:\n"
+        "        return None\n",
+        encoding="utf-8",
+    )
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_other.py").write_text(
+        "def test_noop() -> None:\n    assert 1 == 1\n", encoding="utf-8"
+    )
+
+    cfg = KCuteConfig(enforced_modules=("src/ops/demo",))
+    sealed_diags = audit_sealed_modules([sealed], config=cfg, base_dir=tmp_path)
+    assert any(d.code == "KA402" and "fallback" in d.message for d in sealed_diags)
+
+    comp_diags = audit_paths([sealed, tests_dir], check_completeness=True, base_dir=tmp_path)
+    assert any(
+        d.code == "KA301" and "UntestedDemoKernel" in d.message and "tests/" in d.message
+        for d in comp_diags
+    )

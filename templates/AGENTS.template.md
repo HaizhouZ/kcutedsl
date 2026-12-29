@@ -14,6 +14,7 @@ This repository uses **kCuteDSL** (strong-typed, OOP-first, Design-by-Contract f
   - Enforce module dependencies and public interfaces with `tach.toml` (`tach check`).
   - Use `kCuteDSL.contracts` (`ContractBase`, `@require`, `@ensure`, `@invariant`, `@host_contract`) on host interfaces/specs/models ONLY — NEVER on `@cute.kernel`/`@cute.jit`.
   - Seal kCuteDSL directories under `[tool.kcutedsl].enforced_modules` with `strict_ci = true`.
+- **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, CPU fallback paths inside GPU operators, fake CPU mocks, or fail-open checks — always fail closed and fix the root cause.
 - **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>` for exact remediation recipes for all `KC101`–`KC508` and `KA101`–`KA404` rules.
 
 ## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)

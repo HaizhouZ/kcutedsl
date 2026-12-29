@@ -5,7 +5,7 @@ contract:
   applies_to: [host_model, test_suite]
   handles_stages: [symbolic, property_and_runtime]
   requires: [hypothesis_min_examples, tight_tolerances, leading_trailing_symbolic_asserts]
-  forbids: [skipped_tests, loose_tolerances, trivial_contracts]
+  forbids: [skipped_tests, loose_tolerances, trivial_contracts, silent_fallback]
 ---
 
 # Skill: kCuteDSL Unified Testing & Symbolic Contracts
@@ -18,7 +18,7 @@ Use this skill when writing tests for a CuTe DSL operator or debugging failures 
 - For stateful pipelines (`SmemPipeline`, `SmemWorkspace`, `binding_change`, refill windows), add a `RuleBasedStateMachine` checking protocol invariants across random action sequences.
 
 ## 2. Real GPU Differential & CUDA Graph Equivalence
-- Never fabricate CPU-only fake kernel mocks.
+- **Zero fallback policy**: NEVER fabricate CPU-only fake kernel mocks, NEVER silently fall back to CPU execution when a GPU kernel or CuTe DSL call fails, and NEVER hide failures with `pytest.skip()`.
 - On CUDA hosts, verify every kernel with `assert_kernel_matches_ref(..., atol=..., rtol=...)` (`atol`/`rtol <= 0.1`, `KA103`) and `assert_graph_capture_matches_eager(...)` on an explicit non-default `CudaStream`.
 - Verify `CudaGraphRunner` stale-workspace protection (`binding_change` -> `StaleGraphError` or `auto_recapture=True`) and `SmemArenaLayout.verify_with_z3()` when using dynamic SMEM.
 

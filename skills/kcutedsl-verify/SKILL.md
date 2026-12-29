@@ -5,7 +5,7 @@ contract:
   applies_to: [ci_gate, sealed_module]
   handles_stages: [audit]
   requires: [strict_ci_config, sealed_module_whitelist, justified_ignores]
-  forbids: [bare_ignores, typing_cast_bypass, reflection_mutation_hacks, escaped_gpu_kernels]
+  forbids: [bare_ignores, typing_cast_bypass, reflection_mutation_hacks, escaped_gpu_kernels, silent_fallback]
 ---
 
 # Skill: Unified Verification Loop & Anti-Cheating Audit (`kcutedsl check` / `run`)
@@ -26,7 +26,7 @@ When any stage fails:
    ```bash
    uv run kcutedsl explain KA401
    ```
-3. Fix the root cause — never bypass with `--no-verify`, `typing.cast`, bare ignores, skipped tests, or loose tolerances. Re-run until `overall_ok: true`.
+3. Fix the root cause — **zero fallbacks**: never fall back to weaker configs, `--skip-*`, `--no-verify`, `typing.cast`, bare ignores, skipped tests, CPU mock fallbacks, or loose tolerances. Re-run until `overall_ok: true`.
 
 ## 2. Progressive Adoption for Legacy Repositories (`[tool.kcutedsl]`)
 For legacy migration (before enabling `strict_ci = true`), record a one-time baseline:

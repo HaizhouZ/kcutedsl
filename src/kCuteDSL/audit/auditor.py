@@ -440,6 +440,14 @@ def audit_sealed_modules(
                     diags.append(
                         _diag("KA404", f"strict_ci forbids [tool.kcutedsl].{name} ({v!r}).", p_str)
                     )
+        if not cfg.enforced_modules:
+            diags.append(
+                _diag(
+                    "KA404",
+                    "strict_ci requires non-empty [tool.kcutedsl].enforced_modules.",
+                    p_str,
+                )
+            )
         tach_path = root / "tach.toml"
         if tach_path.is_file():
             td = tomllib.loads(tach_path.read_text(encoding="utf-8"))
@@ -552,6 +560,15 @@ def audit_sealed_modules(
                                 node,
                             )
                         )
+                elif isinstance(node, ast.Try) and node.handlers:
+                    diags.append(
+                        _diag(
+                            "KA402",
+                            "try/except fallback block is forbidden inside sealed operator module.",
+                            p_str,
+                            node,
+                        )
+                    )
         elif _is_under_any(fp, [root]) and not _is_under_any(fp, [framework_root, *test_roots]):
             for node in ast.walk(tree):
                 if isinstance(node, ast.ClassDef) and (_cls_base_names(node) & _GPU_OP_BASES):
@@ -582,9 +599,14 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
     """Cross-file KA301/KA302 completeness and AOT-to-launch bijection check."""
     spec_names: set[str] = set()
     kernels: list[tuple[str, ast.ClassDef]] = []
+    test_sources: list[str] = []
     for p in discover_python_files(paths):
+        text = p.read_text(encoding="utf-8")
+        if p.name.startswith("test_") or "tests" in p.parts:
+            test_sources.append(text)
+            continue
         try:
-            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+            tree = ast.parse(text, filename=str(p))
         except SyntaxError:
             continue
         for s in tree.body:
@@ -595,6 +617,7 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
                 elif "CuteKernel" in bset:
                     kernels.append((str(p), s))
 
+    all_tests_text = "\n".join(test_sources)
     diags: list[Diagnostic] = []
     for p_str, cls in kernels:
         spec_name = next(
@@ -624,6 +647,15 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
         if aot_fn is None:
             diags.append(
                 _diag("KA301", f"CuteKernel '{cls.name}' is missing aot_signature().", p_str, cls)
+            )
+        if test_sources and cls.name not in all_tests_text:
+            diags.append(
+                _diag(
+                    "KA301",
+                    f"CuteKernel '{cls.name}' has no test coverage/reference in tests/.",
+                    p_str,
+                    cls,
+                )
             )
         if aot_fn is None or launch_fn is None:
             continue
