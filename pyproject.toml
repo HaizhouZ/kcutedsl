@@ -70,7 +70,7 @@ combine-as-imports = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests", "examples"]
-addopts = "-q -p kCuteDSL.testing.auto_plugin"
+addopts = "-q"
 markers = [
     "cuda: tests requiring live NVIDIA CUDA GPU and nvidia-cutlass-dsl runtime",
     "symbolic: tests invoking CrossHair Z3 symbolic execution",
