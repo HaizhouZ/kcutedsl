@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -247,28 +248,21 @@ def run_pipeline(
         )
     )
 
-    def stop() -> PipelineReport | None:
-        return (
-            finalize_report(targets, summary, stages)
-            if stop_on_fail and any(not s.ok for s in stages)
-            else None
-        )
+    if auto_fix and not strict_ci and targets:
+        _run_subprocess([sys.executable, "-m", "ruff", "format", *targets])
+        _run_subprocess([sys.executable, "-m", "ruff", "check", "--fix", *targets])
 
-    # Stage 2: Style, formatting & strict static types
-    if not targets:
-        style_ok, fmt_out, ruff_out, type_out = True, "", "", ""
-    else:
-        if auto_fix and not strict_ci:
-            _run_subprocess([sys.executable, "-m", "ruff", "format", *targets])
-            _run_subprocess([sys.executable, "-m", "ruff", "check", "--fix", *targets])
-        fmt_rc, fmt_out = _run_subprocess(
-            [sys.executable, "-m", "ruff", "format", "--check", *targets]
-        )
-        ruff_rc, ruff_out = _run_subprocess([sys.executable, "-m", "ruff", "check", *targets])
-        type_rc, type_out = _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
-        style_ok = fmt_rc == 0 and ruff_rc == 0 and type_rc == 0
-    stages.append(
-        StageReport(
+    def _stage_style() -> StageReport:
+        if not targets:
+            style_ok, fmt_out, ruff_out, type_out = True, "", "", ""
+        else:
+            fmt_rc, fmt_out = _run_subprocess(
+                [sys.executable, "-m", "ruff", "format", "--check", *targets]
+            )
+            ruff_rc, ruff_out = _run_subprocess([sys.executable, "-m", "ruff", "check", *targets])
+            type_rc, type_out = _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
+            style_ok = fmt_rc == 0 and ruff_rc == 0 and type_rc == 0
+        return StageReport(
             "style_and_types",
             style_ok,
             "ruff format, ruff lint & basedpyright passed."
@@ -279,24 +273,20 @@ def run_pipeline(
             if style_ok
             else {"ruff_format": fmt_out, "ruff": ruff_out, "basedpyright": type_out},
         )
-    )
-    if early := stop():
-        return early
 
-    # Stage 3: Rust ast-grep declarative rules + Python AST ownership lint
-    lint_diags = lint_paths(effective_lint)
-    lint_ok = not lint_diags
-    lint_skill = (
-        None
-        if lint_ok
-        else (
-            "skills/kcutedsl-aot-graph/SKILL.md"
-            if any(d.code.startswith("KC4") for d in lint_diags)
-            else "skills/kcutedsl-authoring/SKILL.md"
+    def _stage_lint() -> StageReport:
+        lint_diags = lint_paths(effective_lint)
+        lint_ok = not lint_diags
+        lint_skill = (
+            None
+            if lint_ok
+            else (
+                "skills/kcutedsl-aot-graph/SKILL.md"
+                if any(d.code.startswith("KC4") for d in lint_diags)
+                else "skills/kcutedsl-authoring/SKILL.md"
+            )
         )
-    )
-    stages.append(
-        StageReport(
+        return StageReport(
             "ownership_lint",
             lint_ok,
             "0 ownership/AST diagnostics."
@@ -305,74 +295,61 @@ def run_pipeline(
             lint_skill,
             [d.to_dict() for d in lint_diags],
         )
-    )
-    if early := stop():
-        return early
 
-    # Stage 4: CrossHair Z3 symbolic verification
-    if effective_sym:
+    def _stage_symbolic() -> StageReport:
+        if not effective_sym:
+            return StageReport("symbolic", True, "No @symbolic_verified targets in scope.")
         ch = run_crosshair(effective_sym, analysis_kind="asserts,icontract")
-        stages.append(
-            StageReport(
-                "symbolic",
-                ch.ok,
-                f"CrossHair verified {len(effective_sym)} module(s)."
-                if ch.ok
-                else "CrossHair found symbolic counterexample(s).",
-                None if ch.ok else "skills/kcutedsl-testing/SKILL.md",
-                [] if ch.ok else {"stdout": ch.stdout, "stderr": ch.stderr},
-            )
+        return StageReport(
+            "symbolic",
+            ch.ok,
+            f"CrossHair verified {len(effective_sym)} module(s)."
+            if ch.ok
+            else "CrossHair found symbolic counterexample(s).",
+            None if ch.ok else "skills/kcutedsl-testing/SKILL.md",
+            [] if ch.ok else {"stdout": ch.stdout, "stderr": ch.stderr},
         )
-    else:
-        stages.append(StageReport("symbolic", True, "No @symbolic_verified targets in scope."))
-    if early := stop():
-        return early
 
-    # Stage 5: pytest / Hypothesis / GPU differential tests
-    pt_cmd = [sys.executable, "-m", "pytest"]
-    if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
-        pt_cmd.append("--testmon")
-    elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
-        pt_cmd.extend(["-n", "auto", "--dist", "loadscope"])
-    pt_cmd.extend(pytest_targets or [])
-    pt_rc, pt_out = _run_subprocess(pt_cmd)
-    pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
-    stages.append(
-        StageReport(
+    def _stage_pytest() -> StageReport:
+        pt_cmd = [sys.executable, "-m", "pytest"]
+        if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
+            pt_cmd.append("--testmon")
+        elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
+            pt_cmd.extend(["-n", "4", "--dist", "loadscope"])
+        pt_cmd.extend(pytest_targets or [])
+        pt_rc, pt_out = _run_subprocess(pt_cmd)
+        pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
+        return StageReport(
             "property_and_runtime",
             pt_ok,
             "pytest suite passed." if pt_ok else "pytest reported test failure(s).",
             None if pt_ok else "skills/kcutedsl-testing/SKILL.md",
             [] if pt_ok else pt_out,
         )
-    )
-    if early := stop():
-        return early
 
-    # Stage 6: Independent audit (KA101-KA404) & Tach boundaries
-    audit_diags = list(
-        audit_paths(targets, check_completeness=not changed_only, strict_ci=strict_ci)
-    )
-    if strict_ci and changed_only:
-        audit_diags.append(
-            Diagnostic(
-                "KA404",
-                "strict_ci forbids --changed incremental mode.",
-                "pyproject.toml",
-                1,
-                1,
-            )
+    def _stage_audit() -> StageReport:
+        audit_diags = list(
+            audit_paths(targets, check_completeness=not changed_only, strict_ci=strict_ci)
         )
-    tach_ran = Path("tach.toml").is_file()
-    tach_cmd = [sys.executable, "-m", "tach", "check", *(["--exact"] if strict_ci else [])]
-    tach_rc, tach_out = _run_subprocess(tach_cmd) if tach_ran else (0, "")
-    tach_ok = tach_rc == 0
-    audit_ok = not audit_diags and tach_ok
-    audit_details: Any = [d.to_dict() for d in audit_diags]
-    if not tach_ok:
-        audit_details = {"audit": audit_details, "tach": tach_out}
-    stages.append(
-        StageReport(
+        if strict_ci and changed_only:
+            audit_diags.append(
+                Diagnostic(
+                    "KA404",
+                    "strict_ci forbids --changed incremental mode.",
+                    "pyproject.toml",
+                    1,
+                    1,
+                )
+            )
+        tach_ran = Path("tach.toml").is_file()
+        tach_cmd = [sys.executable, "-m", "tach", "check", *(["--exact"] if strict_ci else [])]
+        tach_rc, tach_out = _run_subprocess(tach_cmd) if tach_ran else (0, "")
+        tach_ok = tach_rc == 0
+        audit_ok = not audit_diags and tach_ok
+        audit_details: Any = [d.to_dict() for d in audit_diags]
+        if not tach_ok:
+            audit_details = {"audit": audit_details, "tach": tach_out}
+        return StageReport(
             "audit",
             audit_ok,
             f"0 audit findings{' + tach check passed' if tach_ran and tach_ok else ''}."
@@ -391,7 +368,18 @@ def run_pipeline(
             ),
             audit_details,
         )
-    )
+
+    runners = (_stage_style, _stage_lint, _stage_symbolic, _stage_pytest, _stage_audit)
+    if stop_on_fail:
+        for fn in runners:
+            st = fn()
+            stages.append(st)
+            if not st.ok:
+                return finalize_report(targets, summary, stages)
+    else:
+        with ThreadPoolExecutor(max_workers=len(runners)) as pool:
+            futs = [pool.submit(fn) for fn in runners]
+            stages.extend(f.result() for f in futs)
     return finalize_report(targets, summary, stages)
 
 
