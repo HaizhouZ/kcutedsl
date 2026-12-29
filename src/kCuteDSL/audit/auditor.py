@@ -617,6 +617,9 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
                 elif "CuteKernel" in bset:
                     kernels.append((str(p), s))
 
+    has_tests_scope = bool(test_sources) or any(
+        Path(p).name == "tests" or "tests" in Path(p).parts for p in paths
+    )
     all_tests_text = "\n".join(test_sources)
     diags: list[Diagnostic] = []
     for p_str, cls in kernels:
@@ -648,7 +651,7 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
             diags.append(
                 _diag("KA301", f"CuteKernel '{cls.name}' is missing aot_signature().", p_str, cls)
             )
-        if test_sources and cls.name not in all_tests_text:
+        if has_tests_scope and cls.name not in all_tests_text:
             diags.append(
                 _diag(
                     "KA301",
