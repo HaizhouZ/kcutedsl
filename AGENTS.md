@@ -9,7 +9,7 @@ Every change (human or AI) MUST obey the contracts and unified verification gate
   1. `spec.py`: `@dataclass(frozen=True)` `KernelSpec` with `@invariant` and/or real `validate(self)`.
   2. `workspace.py`: `MoveOnly` `KernelWorkspace` / `SmemWorkspace` owning private `self._*` buffers and exposing only `@public_access` typed views (`GMemRead[F32]`, etc.); zero compute loops.
   3. `components.py`: `NonAssignable` `KernelComponent` holding borrowed views and derived CuTe atoms (auto-frozen after `__init__`, no `object.__setattr__`).
-  4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host syncs, and 1:1 `aot_signature()` ↔ `launch()` capability views.
+  4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host-device communication/sync (`KC401` — avoid `allow_host_comm` whenever possible; if unavoidable outside CUDA Graph capture, scope the minimal lines with `with allow_host_comm(reason="..."):`), and 1:1 `aot_signature()` ↔ `launch()` capability views.
   5. `model.py` (optional): pure-Python `IndexModel` & `@symbolic_verified` CrossHair contracts.
 - **Design by Contract & Enforcement Stack**:
   - `tach.toml` (`tach check`): strictly acyclic module dependencies and public interfaces.

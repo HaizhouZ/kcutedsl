@@ -8,7 +8,7 @@ This repository uses **kCuteDSL** (strong-typed, OOP-first, Design-by-Contract f
   1. `spec.py`: `@dataclass(frozen=True)` `KernelSpec` with real `validate(self)`.
   2. `workspace.py`: `MoveOnly` `KernelWorkspace` / `SmemWorkspace` owning private `self._*` buffers and exposing only `@public_access` typed views (`GMemRead[F32]`, etc.); zero loops.
   3. `components.py`: `NonAssignable` `KernelComponent` holding borrowed views and derived CuTe atoms (auto-frozen after `__init__`, no `object.__setattr__`).
-  4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host syncs, and 1:1 `aot_signature()` ↔ `launch()` capability views.
+  4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host-device communication/sync (`KC401` — avoid `allow_host_comm` whenever possible; only as a last resort outside CUDA Graph capture, use `with allow_host_comm(reason="..."):`), and 1:1 `aot_signature()` ↔ `launch()` capability views.
   5. `model.py` (optional): pure-Python `IndexModel` & `@symbolic_verified` contracts.
 - **Design by Contract & Module Boundaries**:
   - Enforce module dependencies and public interfaces with `tach.toml` (`tach check`).

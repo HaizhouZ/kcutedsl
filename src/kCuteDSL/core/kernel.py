@@ -40,27 +40,43 @@ _FILLER_EXEMPT_REASONS = frozenset(
 )
 
 
-def allow_host_comm(*, reason: str) -> Any:
-    """Explicitly exempt a host method from ``KC401`` (no host-device communication/sync).
+class _HostCommExemption:
+    """Scoped exemption for ``KC401`` usable as either a decorator or a ``with`` block."""
 
-    Requires a concrete technical justification (``>= 8`` chars, non-filler), e.g.::
+    __slots__ = ("reason",)
 
-        @allow_host_comm(reason="read scalar residual norm outside CUDA Graph capture")
-        def read_residual(self, norm_buf: GMemRead[F32]) -> float: ...
-    """
-    from kCuteDSL.traits import ConceptError
+    def __init__(self, reason: str) -> None:
+        from kCuteDSL.traits import ConceptError
 
-    cleaned = reason.strip()
-    if len(cleaned) < 8 or cleaned.lower().strip(".! ") in _FILLER_EXEMPT_REASONS:
-        raise ConceptError(
-            f"@allow_host_comm requires a concrete reason (>= 8 chars, non-filler), got {reason!r}."
-        )
+        cleaned = reason.strip()
+        if len(cleaned) < 8 or cleaned.lower().strip(".! ") in _FILLER_EXEMPT_REASONS:
+            raise ConceptError(
+                f"allow_host_comm requires a concrete reason (>= 8 chars, non-filler), "
+                f"got {reason!r}."
+            )
+        self.reason = cleaned
 
-    def _decorator[F](fn: F) -> F:
-        fn.__kcutedsl_allow_host_comm__ = cleaned  # type: ignore[attr-defined]
+    def __call__[F](self, fn: F) -> F:
+        fn.__kcutedsl_allow_host_comm__ = self.reason  # type: ignore[attr-defined]
         return fn
 
-    return _decorator
+    def __enter__(self) -> _HostCommExemption:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+def allow_host_comm(*, reason: str) -> _HostCommExemption:
+    """Last-resort exemption for ``KC401`` (no host-device communication/sync).
+
+    Avoid whenever possible — keep checks on-device and never use inside CUDA Graph capture.
+    Prefer the narrowest ``with`` scope over decorating an entire method::
+
+        with allow_host_comm(reason="read scalar residual norm outside CUDA Graph capture"):
+            err = float(norm_buf.item())
+    """
+    return _HostCommExemption(reason)
 
 
 @traits(StreamAware, GraphCapturable, AotExportable)

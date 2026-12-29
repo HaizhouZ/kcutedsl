@@ -54,7 +54,7 @@ def aot_signature(self) -> AotSpec:
 ## 3. Explicit Stream & CUDA Graph Rules
 
 1. **Always create a non-default stream** for CUDA Graph capture via `stream = CudaStream.create()`. Never capture on legacy default stream `0` (`CudaStream.require_non_default()` enforces this).
-2. **Zero host sync inside capture**: `kcutedsl lint` (`KC401`) and `CudaStream.synchronize()` both reject host syncs during capture.
+2. **Zero host-device communication inside capture (`KC401`)**: `kcutedsl lint` (`KC401`) and `CudaStream.synchronize()` reject host syncs and D2H/H2D transfers. **Avoid host-device communication whenever possible** (keep reductions/stopping checks on-device or use `CudaEvent`). Only as a last resort *outside* CUDA Graph capture, scope the minimal lines with `with allow_host_comm(reason="<concrete reason>"):` (or `@allow_host_comm(reason="...")`).
 3. **Always verify capture equivalence** using `assert_graph_capture_matches_eager`:
    ```python
    with CudaGraphRunner(warmup_iters=3) as runner:

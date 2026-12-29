@@ -274,12 +274,31 @@ class SolverKernel(CuteKernel[SolverSpec]):
     @allow_host_comm(reason="read scalar residual norm outside CUDA Graph capture")
     def check_norm(self, r: object) -> float:
         return float(r.item())
+
+    def scoped_check(self, r: object) -> float:
+        with allow_host_comm(reason="single scalar convergence check outside capture"):
+            val = float(r.item())
+        return val
 """
     assert _codes(exempted) == []
 
-    # @allow_host_comm rejects trivial/short reasons at decoration time
+    # Calls OUTSIDE the `with allow_host_comm(...)` block must STILL trigger KC401
+    leaked_outside_with = """
+class SolverKernel(CuteKernel[SolverSpec]):
+    def scoped_check(self, r: object) -> float:
+        with allow_host_comm(reason="single scalar convergence check outside capture"):
+            val = float(r.item())
+        _ = r.cpu()
+        return val
+"""
+    assert _codes(leaked_outside_with) == ["KC401"]
+
+    # allow_host_comm rejects trivial/short reasons at runtime and works as `with` block
     with pytest.raises(ConceptError, match="concrete reason"):
         allow_host_comm(reason="ok")
+
+    with allow_host_comm(reason="read scalar convergence norm after graph replay") as ctx:
+        assert ctx.reason.startswith("read scalar")
 
     @allow_host_comm(reason="read scalar convergence norm after graph replay")
     def read_scalar() -> float:
