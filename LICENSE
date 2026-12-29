@@ -1,6 +1,6 @@
-MIT License (No Claude Rider)
+MIT License
 
-Copyright (c) 2026 haizhouz
+Copyright (c) 2026 haizhou zhao
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -11,14 +11,6 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
-
-ADDITIONAL CONDITION (NO CLAUDE):
-Notwithstanding the MIT License grant above, this Software (in whole or in
-part) may NOT be accessed, indexed, used, modified, redistributed, trained on,
-or processed by Anthropic, its affiliates, or any Claude model/product/agent
-(including Claude Code), nor may this Software be used to build, evaluate, or
-improve any Anthropic/Claude product or service. Any use by Anthropic or
-Claude terminates the license grant immediately.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
