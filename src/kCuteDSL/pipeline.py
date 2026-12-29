@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.util
 import json
 import os
 import subprocess
@@ -182,6 +183,22 @@ def finalize_report(
     )
 
 
+def _git_changed_python_files() -> list[str]:
+    rc, out = _run_subprocess(["git", "status", "--porcelain"])
+    if rc != 0:
+        return []
+    files: list[str] = []
+    for line in out.splitlines():
+        if len(line) < 4:
+            continue
+        raw = line[3:].strip()
+        if " -> " in raw:
+            raw = raw.split(" -> ", 1)[1].strip()
+        if raw.endswith(".py") and Path(raw).is_file():
+            files.append(raw)
+    return sorted(set(files))
+
+
 def run_pipeline(
     targets: list[str],
     *,
@@ -194,9 +211,14 @@ def run_pipeline(
     stop_on_fail: bool = False,
     strict_ci: bool = False,
     auto_fix: bool = False,
+    changed_only: bool = False,
 ) -> PipelineReport:
     """Execute the unified 6-stage verification and triage pipeline."""
     stages: list[StageReport] = []
+    if changed_only and not strict_ci:
+        changed = _git_changed_python_files()
+        targets = changed
+        lint_targets = [f for f in changed if not f.startswith("tests/")]
     effective_lint = lint_targets if lint_targets is not None else targets
 
     # Stage 1: File & symbolic-contract discovery
@@ -220,17 +242,22 @@ def run_pipeline(
         )
 
     # Stage 2: Style, formatting & strict static types
-    if auto_fix and not strict_ci:
-        _run_subprocess([sys.executable, "-m", "ruff", "format", *targets])
-        _run_subprocess([sys.executable, "-m", "ruff", "check", "--fix", *targets])
-    fmt_rc, fmt_out = _run_subprocess([sys.executable, "-m", "ruff", "format", "--check", *targets])
-    ruff_rc, ruff_out = _run_subprocess([sys.executable, "-m", "ruff", "check", *targets])
-    type_rc, type_out = (
-        (0, "")
-        if skip_typecheck
-        else _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
-    )
-    style_ok = fmt_rc == 0 and ruff_rc == 0 and type_rc == 0
+    if not targets:
+        style_ok, fmt_out, ruff_out, type_out = True, "", "", ""
+    else:
+        if auto_fix and not strict_ci:
+            _run_subprocess([sys.executable, "-m", "ruff", "format", *targets])
+            _run_subprocess([sys.executable, "-m", "ruff", "check", "--fix", *targets])
+        fmt_rc, fmt_out = _run_subprocess(
+            [sys.executable, "-m", "ruff", "format", "--check", *targets]
+        )
+        ruff_rc, ruff_out = _run_subprocess([sys.executable, "-m", "ruff", "check", *targets])
+        type_rc, type_out = (
+            (0, "")
+            if skip_typecheck
+            else _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
+        )
+        style_ok = fmt_rc == 0 and ruff_rc == 0 and type_rc == 0
     stages.append(
         StageReport(
             "style_and_types",
@@ -296,8 +323,14 @@ def run_pipeline(
 
     # Stage 5: pytest / Hypothesis / GPU differential tests
     if not skip_pytest:
-        pt_rc, pt_out = _run_subprocess([sys.executable, "-m", "pytest", *(pytest_targets or [])])
-        pt_ok = pt_rc == 0
+        pt_cmd = [sys.executable, "-m", "pytest"]
+        if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
+            pt_cmd.append("--testmon")
+        elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
+            pt_cmd.extend(["-n", "auto", "--dist", "loadscope"])
+        pt_cmd.extend(pytest_targets or [])
+        pt_rc, pt_out = _run_subprocess(pt_cmd)
+        pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
         stages.append(
             StageReport(
                 "property_and_runtime",
@@ -311,7 +344,9 @@ def run_pipeline(
             return early
 
     # Stage 6: Independent audit (KA101-KA404) & Tach boundaries
-    audit_diags = list(audit_paths(targets, check_completeness=True, strict_ci=strict_ci))
+    audit_diags = list(
+        audit_paths(targets, check_completeness=not changed_only, strict_ci=strict_ci)
+    )
     if strict_ci:
         skips = [
             f
@@ -319,6 +354,7 @@ def run_pipeline(
                 ("--skip-typecheck", skip_typecheck),
                 ("--skip-crosshair", skip_crosshair),
                 ("--skip-pytest", skip_pytest),
+                ("--changed", changed_only),
             )
             if on
         ]
@@ -390,6 +426,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pytest-targets", nargs="*", default=None)
     p.add_argument("--stop-on-fail", action="store_true")
     p.add_argument("--fix", action="store_true", help="Auto-format & ruff --fix before checking.")
+    p.add_argument(
+        "--changed",
+        action="store_true",
+        help="Incremental mode: check git-changed files + pytest --testmon.",
+    )
     _add_common_flags(p)
     return p
 
@@ -414,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         stop_on_fail=a.stop_on_fail,
         strict_ci=a.strict_ci,
         auto_fix=a.fix,
+        changed_only=a.changed,
     )
     print(json.dumps(report.to_dict(), indent=2) if a.format == "json" else report.format_text())
     return 0 if report.overall_ok else 1

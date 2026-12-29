@@ -31,6 +31,8 @@ dev = [
     "ruff>=0.8.0",
     "basedpyright>=1.22.0",
     "pre-commit>=4.0.0",
+    "pytest-xdist>=3.9.0",
+    "pytest-testmon>=2.4.2",
 ]
 
 [project.scripts]
@@ -50,7 +52,7 @@ indent-style = "space"
 line-ending = "lf"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "C4", "PIE", "PT", "RET", "SIM", "RUF"]
+select = ["E", "F", "I", "UP", "B", "C4", "PIE", "PT", "RET", "SIM", "RUF", "PGH"]
 ignore = [
     "RUF001", # allow CJK punctuation in Chinese docs/messages when intentional
     "RUF002",

@@ -12,6 +12,7 @@ venv/
 
 # Testing & Verification
 .pytest_cache/
+.testmondata
 .hypothesis/
 .mypy_cache/
 .ruff_cache/

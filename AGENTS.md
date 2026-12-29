@@ -23,8 +23,8 @@ Every change (human or AI) MUST obey the contracts and unified verification gate
 
 ## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)
 ```bash
-# Fast iterative fix loop (auto-format + stop on first failure + next_command):
-uv run --no-sync kcutedsl run <path> --fix --stop-on-fail --format json
+# Fast incremental fix loop (git-changed files + pytest-testmon + auto-format):
+uv run --no-sync kcutedsl run --changed --fix --stop-on-fail --format json
 # Full pre-commit / CI gate:
 uv run --no-sync kcutedsl verify-framework
 uv run --no-sync kcutedsl check --strict-ci

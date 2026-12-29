@@ -35,6 +35,34 @@ def common_kernel[F](fn: F) -> F:
     return fn
 
 
+_FILLER_EXEMPT_REASONS = frozenset(
+    {"ok", "todo", "fixme", "temp", "tmp", "hack", "bypass", "ignore", "later", "wip", "test"}
+)
+
+
+def allow_host_comm(*, reason: str) -> Any:
+    """Explicitly exempt a host method from ``KC401`` (no host-device communication/sync).
+
+    Requires a concrete technical justification (``>= 8`` chars, non-filler), e.g.::
+
+        @allow_host_comm(reason="read scalar residual norm outside CUDA Graph capture")
+        def read_residual(self, norm_buf: GMemRead[F32]) -> float: ...
+    """
+    from kCuteDSL.traits import ConceptError
+
+    cleaned = reason.strip()
+    if len(cleaned) < 8 or cleaned.lower().strip(".! ") in _FILLER_EXEMPT_REASONS:
+        raise ConceptError(
+            f"@allow_host_comm requires a concrete reason (>= 8 chars, non-filler), got {reason!r}."
+        )
+
+    def _decorator[F](fn: F) -> F:
+        fn.__kcutedsl_allow_host_comm__ = cleaned  # type: ignore[attr-defined]
+        return fn
+
+    return _decorator
+
+
 @traits(StreamAware, GraphCapturable, AotExportable)
 class CuteKernel[SpecT: KernelSpec](ABC):
     """OOP base class for all kCuteDSL kernels.

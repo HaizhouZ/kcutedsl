@@ -241,6 +241,42 @@ class K(CuteKernel):
         type("NoStreamKernel", (CuteKernel,), {"launch": lambda self, a: None})
 
 
+def test_kc401_no_host_communication_and_allow_host_comm_exemption() -> None:
+    """KC401 blocks H2D/D2H/sync in CuteKernel/Workspace/Component unless @allow_host_comm."""
+    import pytest
+
+    from kCuteDSL.core import allow_host_comm
+    from kCuteDSL.traits import ConceptError
+
+    bad_comm = """
+class SolverKernel(CuteKernel[SolverSpec]):
+    def check_norm(self, r: object) -> float:
+        _ = r.tolist()
+        _ = r.to("cpu")
+        _ = r.cuda()
+        return float(r.item())
+"""
+    assert _codes(bad_comm).count("KC401") == 4
+
+    exempted = """
+class SolverKernel(CuteKernel[SolverSpec]):
+    @allow_host_comm(reason="read scalar residual norm outside CUDA Graph capture")
+    def check_norm(self, r: object) -> float:
+        return float(r.item())
+"""
+    assert _codes(exempted) == []
+
+    # @allow_host_comm rejects trivial/short reasons at decoration time
+    with pytest.raises(ConceptError, match="concrete reason"):
+        allow_host_comm(reason="ok")
+
+    @allow_host_comm(reason="read scalar convergence norm after graph replay")
+    def read_scalar() -> float:
+        return 0.0
+
+    assert getattr(read_scalar, "__kcutedsl_allow_host_comm__", "").startswith("read scalar")
+
+
 def test_golden_example_passes_linter_cleanly() -> None:
     assert lint_file("examples/vec_add/spec.py") == []
     assert lint_file("examples/vec_add/model.py") == []

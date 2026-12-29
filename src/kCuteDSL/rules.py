@@ -113,9 +113,9 @@ _RAW_RULES: tuple[tuple[str, str, str, str, str], ...] = (
     ),
     (
         "KC401",
-        "cuda_graph_safety",
-        "Host synchronization inside launch path.",
-        "Remove host syncs; use CudaEvent.record/wait for cross-stream deps.",
+        "no_host_communication",
+        "Host-device communication or sync inside GPU/launch/operator path.",
+        "Remove host sync/D2H/H2D transfer, or exempt with @allow_host_comm(reason='...').",
         "aot",
     ),
     (

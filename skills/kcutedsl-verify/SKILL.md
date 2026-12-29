@@ -16,7 +16,7 @@ Use this skill as the outer verification loop before finishing any change, or wh
 Run the single unified gate (automatically checks `ruff`, `basedpyright --strict`, `kcutedsl lint`, CrossHair, `pytest`, `kcutedsl audit` including sealed modules `KA401`–`KA404`, and `tach check`):
 
 ```bash
-uv run kcutedsl run <path> --fix --stop-on-fail --format json         # fast iterative loop
+uv run kcutedsl run --changed --fix --stop-on-fail --format json      # fast incremental loop
 uv run kcutedsl check --strict-ci                                     # full pre-commit/CI gate
 ```
 

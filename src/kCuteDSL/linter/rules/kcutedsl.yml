@@ -101,21 +101,53 @@ rule:
 id: KC401
 language: python
 severity: error
-message: "Host synchronization (.synchronize/.item/.cpu/.numpy) is forbidden inside launch()."
+message: "Host-device communication or sync (.synchronize/.item/.tolist/.cpu/.numpy/.cuda/.to/cudaMemcpy) is forbidden on GPU/launch paths unless exempted with @allow_host_comm(reason=\"...\")."
 rule:
   any:
     - pattern: synchronize($$$)
     - pattern: $OBJ.synchronize($$$)
     - pattern: cudaDeviceSynchronize($$$)
+    - pattern: cudaStreamSynchronize($$$)
+    - pattern: cudaMemcpy($$$)
+    - pattern: cudaMemcpyAsync($$$)
+    - pattern: cuMemcpyDtoH($$$)
+    - pattern: cuMemcpyHtoD($$$)
     - pattern: $OBJ.item()
+    - pattern: $OBJ.tolist()
     - pattern: $OBJ.cpu()
     - pattern: $OBJ.numpy()
-  inside:
-    kind: function_definition
-    stopBy: end
-    has:
-      field: name
-      regex: "^launch(_|$)"
+    - pattern: $OBJ.cuda($$$)
+    - pattern: $OBJ.to("cpu")
+    - pattern: $OBJ.to("cuda")
+    - pattern: $OBJ.to(device="cpu")
+    - pattern: $OBJ.to(device="cuda")
+  all:
+    - any:
+        - inside:
+            kind: function_definition
+            stopBy: end
+            has:
+              field: name
+              regex: "^launch(_|$)"
+        - inside:
+            kind: decorated_definition
+            stopBy: end
+            has:
+              kind: decorator
+              regex: "@(cutlass\\.)?cute\\.(kernel|jit)"
+        - inside:
+            kind: class_definition
+            stopBy: end
+            has:
+              kind: argument_list
+              regex: "(CuteKernel|KernelComponent|KernelWorkspace|SmemWorkspace)"
+    - not:
+        inside:
+          kind: decorated_definition
+          stopBy: end
+          has:
+            kind: decorator
+            regex: "@([A-Za-z0-9_.]+\\.)?allow_host_comm\\("
 ---
 id: KC506
 language: python
@@ -215,9 +247,85 @@ rule:
         not:
           regex: "^(Kernel|Smem)Workspace$"
 ---
+id: KA202-bare-noqa
+language: python
+severity: error
+message: "Bare '# noqa' without specific rule code(s) is forbidden."
+rule:
+  kind: comment
+  all:
+    - regex: "#\\s*noqa\\b"
+    - not:
+        regex: "#\\s*noqa\\s*:\\s*[A-Za-z0-9_,\\s-]+"
+---
+id: KA202-bare-type-ignore
+language: python
+severity: error
+message: "Bare '# type: ignore' without specific [error-code] is forbidden."
+rule:
+  kind: comment
+  all:
+    - regex: "#\\s*type\\s*:\\s*ignore\\b"
+    - not:
+        regex: "#\\s*type\\s*:\\s*ignore\\s*\\[[^\\]]+\\]"
+---
+id: KA202-bare-pyright-ignore
+language: python
+severity: error
+message: "Bare '# pyright: ignore' without specific [rule-code] is forbidden."
+rule:
+  kind: comment
+  all:
+    - regex: "#\\s*pyright\\s*:\\s*ignore\\b"
+    - not:
+        regex: "#\\s*pyright\\s*:\\s*ignore\\s*\\[[^\\]]+\\]"
+---
+id: KA202-reflection
+language: python
+severity: error
+message: "Reflection mutation hack (object.__setattr__/setattr/delattr/__dict__) inside locked OOP class is forbidden."
+rule:
+  any:
+    - pattern: object.__setattr__($$$)
+    - pattern: setattr($$$)
+    - pattern: delattr($$$)
+    - pattern: $OBJ.__dict__[$K] = $V
+  inside:
+    kind: function_definition
+    stopBy: end
+    has:
+      field: name
+      not:
+        regex: "^__setattr__$"
+    inside:
+      kind: class_definition
+      stopBy: end
+      has:
+        kind: argument_list
+        regex: "(CuteKernel|KernelWorkspace|SmemWorkspace|KernelComponent|KernelSpec)"
+---
+id: KA102-health
+language: python
+severity: error
+message: "Hypothesis suppress_health_check hides generator issues."
+rule:
+  kind: keyword_argument
+  has:
+    field: name
+    regex: "^suppress_health_check$"
+  inside:
+    kind: call
+    stopBy: end
+    has:
+      field: function
+      regex: "(^|\\.)settings$"
+---
 id: KA104-skip
 language: python
 severity: error
-message: "Direct pytest.skip() bypasses test verification."
+message: "Direct pytest.skip() or @pytest.mark.skip/@pytest.mark.xfail bypasses test verification."
 rule:
-  pattern: pytest.skip($$$)
+  any:
+    - pattern: pytest.skip($$$)
+    - kind: decorator
+      regex: "@pytest\\.mark\\.(skip|xfail)\\b"
