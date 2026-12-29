@@ -338,7 +338,15 @@ def audit_source(
 
 
 _CANONICAL_SEALED_FILES = frozenset(
-    {"__init__.py", "spec.py", "workspace.py", "components.py", "kernel.py", "model.py"}
+    {
+        "__init__.py",
+        "common.py",
+        "spec.py",
+        "workspace.py",
+        "components.py",
+        "kernel.py",
+        "model.py",
+    }
 )
 _CANONICAL_SEALED_BASES = frozenset(
     {
@@ -584,7 +592,7 @@ def audit_sealed_modules(
 
             if file_path.name != "__init__.py":
                 for stmt in tree.body:
-                    if isinstance(stmt, ast.ClassDef) and not stmt.name.startswith("_"):
+                    if isinstance(stmt, ast.ClassDef):
                         if not (_cls_base_names(stmt) & _CANONICAL_SEALED_BASES):
                             add(
                                 "KA401",
@@ -592,14 +600,17 @@ def audit_sealed_modules(
                                 path_str,
                                 stmt,
                             )
-                    elif isinstance(
-                        stmt, (ast.FunctionDef, ast.AsyncFunctionDef)
-                    ) and not stmt.name.startswith("_"):
+                    elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         decs = _decorator_names(stmt.decorator_list)
-                        if not (
-                            file_path.name == "model.py"
-                            and (decs & {"symbolic_verified", "host_contract", "require", "ensure"})
-                        ):
+                        is_common_k = "common_kernel" in decs and bool(
+                            decs
+                            & {"cute.kernel", "cutlass.cute.kernel", "cute.jit", "cutlass.cute.jit"}
+                        )
+                        is_extern = bool(decs & {"cute.extern", "cutlass.cute.extern"})
+                        is_model_contract = file_path.name == "model.py" and bool(
+                            decs & {"symbolic_verified", "host_contract", "require", "ensure"}
+                        )
+                        if not (is_common_k or is_extern or is_model_contract):
                             add(
                                 "KA401",
                                 f"Free-standing function '{stmt.name}' in sealed module.",

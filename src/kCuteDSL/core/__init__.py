@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from kCuteDSL.core.component import KernelComponent
-from kCuteDSL.core.kernel import CuteKernel, lightweight_kernel
+from kCuteDSL.core.kernel import CuteKernel, common_kernel, lightweight_kernel
 from kCuteDSL.core.smem_arena import SmemArenaLayout, SmemSliceSpec, align_up
 from kCuteDSL.core.spec import IndexModel, KernelSpec, LaunchConfig
 from kCuteDSL.core.views import (
@@ -53,6 +53,7 @@ __all__ = [
     "WorkspaceLifetime",
     "align_up",
     "binding_change",
+    "common_kernel",
     "lightweight_kernel",
     "private_member",
     "public_access",

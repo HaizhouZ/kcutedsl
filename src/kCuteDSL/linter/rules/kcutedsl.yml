@@ -177,12 +177,17 @@ rule:
 id: KC501
 language: python
 severity: error
-message: "Free-standing @cute.kernel / @cute.jit function is forbidden; place inside CuteKernel or KernelComponent."
+message: "Free-standing @cute.kernel / @cute.jit is forbidden unless explicitly declared with @common_kernel (or placed inside CuteKernel / KernelComponent)."
 rule:
   kind: decorated_definition
-  has:
-    kind: decorator
-    regex: "@(cutlass\\.)?cute\\.(kernel|jit)"
+  all:
+    - has:
+        kind: decorator
+        regex: "@(cutlass\\.)?cute\\.(kernel|jit)"
+    - not:
+        has:
+          kind: decorator
+          regex: "@([A-Za-z0-9_.]+\\.)?common_kernel\\b"
   inside:
     kind: module
 ---

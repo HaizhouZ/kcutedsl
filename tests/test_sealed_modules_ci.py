@@ -157,3 +157,55 @@ def test_whitelist_p0_guards_block_pyright_relaxation_and_ka202_suppression(
     audit_stage = next(s for s in report.stages if s.stage == "audit")
     assert not audit_stage.ok
     assert any(d["code"] == "KA404" for d in audit_stage.details)
+
+
+def test_private_procedural_blocked_and_common_kernel_allowed(tmp_path: Path) -> None:
+    """KA401 blocks private _* defs/classes; @common_kernel permits shared GPU kernels."""
+    from kCuteDSL.linter import lint_source
+
+    sealed = tmp_path / "src" / "ops" / "shared"
+    sealed.mkdir(parents=True)
+    (sealed / "common.py").write_text(
+        "from __future__ import annotations\n"
+        "from kCuteDSL.core import GMemRead, GMemWrite, common_kernel\n"
+        "from kCuteDSL.dsl import cute\n"
+        "from kCuteDSL.types import F32\n"
+        "\n"
+        "def _private_procedural(x: int) -> int:\n"
+        "    return x + 1\n"
+        "\n"
+        "class _PrivateHelper:\n"
+        "    pass\n"
+        "\n"
+        "@common_kernel\n"
+        "def fake_common_plain(x: int) -> int:\n"
+        "    return x\n"
+        "\n"
+        "@common_kernel\n"
+        "@cute.kernel\n"
+        "def shared_copy(src: GMemRead[F32], dst: GMemWrite[F32]) -> None:\n"
+        "    dst.store(src.load(0), 0)\n",
+        encoding="utf-8",
+    )
+
+    cfg = KCuteConfig(enforced_modules=("src/ops/shared",))
+    diags = audit_sealed_modules([sealed], config=cfg, base_dir=tmp_path)
+    ka401_msgs = [d.message for d in diags if d.code == "KA401"]
+    assert any("_private_procedural" in m for m in ka401_msgs)
+    assert any("_PrivateHelper" in m for m in ka401_msgs)
+    assert any("fake_common_plain" in m for m in ka401_msgs)
+    assert not any("shared_copy" in m for m in ka401_msgs)
+
+    # KC501 allows @common_kernel + @cute.kernel, while still enforcing KC103 (no raw cute.Tensor)
+    good_common = (
+        "@common_kernel\n"
+        "@cute.kernel\n"
+        "def shared_copy(src: GMemRead[F32], dst: GMemWrite[F32]) -> None:\n"
+        "    dst.store(src.load(0), 0)\n"
+    )
+    assert lint_source(good_common) == []
+
+    bad_common_raw = (
+        "@common_kernel\n@cute.kernel\ndef bad_copy(src: cute.Tensor) -> None:\n    _ = src\n"
+    )
+    assert "KC103" in [d.code for d in lint_source(bad_common_raw)]

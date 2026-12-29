@@ -24,6 +24,17 @@ def lightweight_kernel[K: type[CuteKernel[Any]]](cls: K) -> K:
     return cls
 
 
+def common_kernel[F](fn: F) -> F:
+    """Explicitly declare a shared top-level ``@cute.kernel`` / ``@cute.jit`` primitive.
+
+    Permits a free-standing CuTe DSL kernel/JIT helper (typically in ``common.py``) without
+    wrapping it in a ``CuteKernel`` class, while still enforcing all capability-view, typing,
+    and CuTe DSL safety rules (``KC103``, ``KC302``, ``KC303``, ``KC504``, ``KA402``).
+    """
+    fn.__kcutedsl_common_kernel__ = True  # type: ignore[attr-defined]
+    return fn
+
+
 @traits(StreamAware, GraphCapturable, AotExportable)
 class CuteKernel[SpecT: KernelSpec](ABC):
     """OOP base class for all kCuteDSL kernels.
