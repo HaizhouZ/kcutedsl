@@ -46,7 +46,7 @@ def test_end_to_end_downstream_install_scaffold_and_gate(tmp_path: Path) -> None
     assert "kcutedsl-gate" in ci_doc["jobs"]
     assert len(list((tmp_path / "skills").glob("kcutedsl-*/SKILL.md"))) == 5
 
-    # Scaffold both a canonical 4-layer operator (+ model) and a compact @lightweight_kernel
+    # Scaffold a canonical 4-layer operator (+ model + test)
     src_dir = tmp_path / "src"
     tests_dir = tmp_path / "tests"
     created_full = scaffold_operator(
@@ -55,28 +55,19 @@ def test_end_to_end_downstream_install_scaffold_and_gate(tmp_path: Path) -> None
         tests_dir=tests_dir,
         with_model=True,
     )
-    created_lite = scaffold_operator(
-        "zero_fill",
-        dest_dir=src_dir,
-        tests_dir=tests_dir,
-        lightweight=True,
-    )
     assert len(created_full) == 7  # __init__, spec, workspace, components, model, kernel, test
-    assert len(created_lite) == 2  # zero_fill.py, test_zero_fill.py
 
-    # Run static lint, anti-cheating audit, and KVerus-style pipeline on the synthetic repo
+    # Run static lint, anti-cheating audit, and unified pipeline on the synthetic repo
     lint_diags = lint_paths([src_dir])
-    assert lint_diags == [], f"Scaffolded ops failed kcutedsl-lint: {lint_diags}"
+    assert lint_diags == [], f"Scaffolded ops failed kcutedsl lint: {lint_diags}"
 
     audit_diags = audit_paths([src_dir, tests_dir])
-    assert audit_diags == [], f"Scaffolded ops failed kcutedsl-audit: {audit_diags}"
+    assert audit_diags == [], f"Scaffolded ops failed kcutedsl audit: {audit_diags}"
 
     report = run_pipeline(
         [str(src_dir), str(tests_dir)],
-        skip_typecheck=True,
-        skip_pytest=True,
+        pytest_targets=[str(tests_dir)],
     )
-    # Verify index, ownership_lint, symbolic (CrossHair on vec_scale/model.py), and audit pass
     by_stage = {st.stage: st for st in report.stages}
     assert by_stage["index"].ok
     assert by_stage["ownership_lint"].ok

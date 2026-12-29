@@ -16,7 +16,7 @@ Use this skill as the outer verification loop before finishing any change, or wh
 Run the single unified gate (automatically checks `ruff`, `basedpyright --strict`, `kcutedsl lint`, CrossHair, `pytest`, `kcutedsl audit` including sealed modules `KA401`–`KA404`, and `tach check`):
 
 ```bash
-uv run kcutedsl run --changed --fix --stop-on-fail --format json      # fast incremental loop
+uv run kcutedsl check --changed --fix --stop-on-fail --format json    # fast incremental loop
 uv run kcutedsl check --strict-ci                                     # full pre-commit/CI gate
 ```
 
@@ -26,11 +26,7 @@ When any stage fails:
    ```bash
    uv run kcutedsl explain KA401
    ```
-3. Fix the root cause — **zero fallbacks**: never fall back to weaker configs, `--skip-*`, `--no-verify`, `typing.cast`, bare ignores, skipped tests, CPU mock fallbacks, or loose tolerances. Re-run until `overall_ok: true`.
+3. Fix the root cause — **zero fallbacks**: never fall back to weaker configs, `--no-verify`, `typing.cast`, bare ignores, skipped tests, CPU mock fallbacks, or loose tolerances. Re-run until `overall_ok: true`.
 
-## 2. Progressive Adoption for Legacy Repositories (`[tool.kcutedsl]`)
-For legacy migration (before enabling `strict_ci = true`), record a one-time baseline:
-```bash
-uv run kcutedsl lint --write-baseline .kcutedsl-baseline.json
-```
-Once a module is migrated, add it to `[tool.kcutedsl].enforced_modules` and enable `strict_ci = true` in CI so AI agents and contributors cannot introduce rogue bypass code.
+## 2. Sealed-Module CI (`[tool.kcutedsl]`)
+Register every operator directory under `[tool.kcutedsl].enforced_modules` and set `strict_ci = true` in `pyproject.toml` so AI agents and contributors cannot introduce rogue bypass code.

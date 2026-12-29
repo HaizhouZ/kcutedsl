@@ -17,12 +17,7 @@ from kCuteDSL.aot import (
 )
 from kCuteDSL.aot.stream import capture_scope
 from kCuteDSL.audit import audit_paths
-from kCuteDSL.config import (
-    KCuteConfig,
-    filter_diagnostics,
-    load_baseline,
-    write_baseline,
-)
+from kCuteDSL.config import KCuteConfig
 from kCuteDSL.core import (
     GMemRead,
     GMemWrite,
@@ -158,37 +153,18 @@ def test_smem_arena_stage_aliasing_alignment_and_z3_proof() -> None:
 # --- P1-5: Progressive [tool.kcutedsl] config & baseline filtering ---
 
 
-def test_progressive_config_per_path_rules_and_baseline(tmp_path: Path) -> None:
+def test_minimal_kcutedsl_config_loads_cleanly(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
         "[tool.kcutedsl]\n"
         'lint-paths = ["src"]\n'
-        'exclude = ["src/generated/*"]\n'
-        'baseline = ".kcutedsl-baseline.json"\n'
-        "[tool.kcutedsl.per-path-select]\n"
-        '"src/legacy/*" = ["KC302", "KC401"]\n',
+        "strict_ci = true\n"
+        'enforced_modules = ["src/my_op"]\n',
         encoding="utf-8",
     )
     cfg = KCuteConfig.load(tmp_path)
     assert cfg.lint_paths == ("src",)
-    assert cfg.per_path_select["src/legacy/*"] == ("KC302", "KC401")
-
-    legacy_file = tmp_path / "src" / "legacy" / "old_op.py"
-    legacy_file.parent.mkdir(parents=True)
-    legacy_src = "from __future__ import annotations\ndef bad(x):\n    return x._raw\n"
-    raw_diags = lint_source(legacy_src, path=legacy_file)
-    assert any(d.code == "KC101" for d in raw_diags)
-    # Per-path select ignores KC101 on src/legacy/* while keeping KC302/KC401
-    filtered = filter_diagnostics(raw_diags, cfg, base_dir=tmp_path)
-    assert filtered == []
-
-    # Baseline suppresses pre-existing findings on strict paths, but catches new ones
-    strict_file = tmp_path / "src" / "strict" / "op.py"
-    strict_file.parent.mkdir(parents=True)
-    strict_diags = lint_source(legacy_src, path=strict_file)
-    assert len(strict_diags) >= 1
-    bpath = write_baseline(strict_diags, tmp_path / ".kcutedsl-baseline.json", base_dir=tmp_path)
-    assert len(load_baseline(bpath)) == len(strict_diags)
-    assert filter_diagnostics(strict_diags, cfg, base_dir=tmp_path) == []
+    assert cfg.strict_ci is True
+    assert cfg.enforced_modules == ("src/my_op",)
 
 
 # --- P1-6: AotManifest, incremental writes, SHA-256 verification & AotDispatcher ---
@@ -251,46 +227,14 @@ def bad_pack(buf: Any) -> None:
 # --- P2-8: Controlled @lightweight_kernel mode ---
 
 
-def test_lightweight_kernel_allows_compact_file_and_blocks_oversized() -> None:
-    compact_src = """
-from __future__ import annotations
-from dataclasses import dataclass
-from typing import Any
-from kCuteDSL.aot import AotSpec, SymbolicTensorSpec, SymDim, aot_kernel
-from kCuteDSL.core import CuteKernel, GMemWrite, KernelSpec, LaunchConfig, lightweight_kernel
-from kCuteDSL.types import F32, CuteStreamLike, CuteTensorLike
+def test_common_kernel_marks_shared_primitive() -> None:
+    from kCuteDSL.core import common_kernel
 
-@dataclass(frozen=True)
-class FillSpec(KernelSpec):
-    threads_per_block: int = 128
-    def validate(self) -> None:
-        assert self.threads_per_block > 0
+    @common_kernel
+    def shared_fill() -> None:
+        return None
 
-@lightweight_kernel
-@aot_kernel("fill")
-class FillKernel(CuteKernel[FillSpec]):
-    @classmethod
-    def default_spec(cls) -> FillSpec:
-        return FillSpec()
-    def aot_signature(self) -> AotSpec:
-        return AotSpec(
-            name="fill",
-            tensors=(SymbolicTensorSpec("dst", "float32", (SymDim("N"),), access="write"),),
-        )
-    def launch_config(self, n: int) -> LaunchConfig:
-        return LaunchConfig(grid=(1, 1, 1), block=(128, 1, 1))
-    def launch(self, dst: CuteTensorLike, stream: CuteStreamLike) -> None:
-        g_dst: GMemWrite[F32] = GMemWrite(dst)
-        self.kernel(g_dst)
-    def kernel(self, dst: GMemWrite[F32]) -> None:
-        dst.store(0.0, 0)
-"""
-    assert lint_source(compact_src) == []
-
-    # @lightweight_kernel marks the class cleanly
-    from kCuteDSL.core import lightweight_kernel
-
-    assert callable(lightweight_kernel)
+    assert getattr(shared_fill, "__kcutedsl_common_kernel__", False) is True
 
 
 # --- P2-9: Multi-stream CudaEvent linear typestate ---

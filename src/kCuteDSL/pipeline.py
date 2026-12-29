@@ -115,7 +115,7 @@ def _run_subprocess(cmd: list[str]) -> tuple[int, str]:
 
 def _extract_first_error(stage: StageReport, targets: list[str]) -> tuple[dict[str, Any], str]:
     tgt_str = " ".join(targets)
-    rerun = f"uv run kcutedsl run {tgt_str} --stop-on-fail --format json"
+    rerun = f"uv run kcutedsl check {tgt_str} --stop-on-fail --format json"
     d = stage.details
     if isinstance(d, list) and d and isinstance(d[0], dict):
         first = dict(d[0])
@@ -129,7 +129,7 @@ def _extract_first_error(stage: StageReport, targets: list[str]) -> tuple[dict[s
                 if out and "already formatted" not in out and "All checks passed" not in out:
                     line = next((ln.strip() for ln in out.splitlines() if ln.strip()), out)
                     cmd = (
-                        f"uv run kcutedsl run {tgt_str} --fix --stop-on-fail --format json"
+                        f"uv run kcutedsl check {tgt_str} --fix --stop-on-fail --format json"
                         if tool in {"ruff_format", "ruff"}
                         else rerun
                     )
@@ -205,9 +205,6 @@ def run_pipeline(
     lint_targets: list[str] | None = None,
     symbolic_targets: list[str] | None = None,
     pytest_targets: list[str] | None = None,
-    skip_typecheck: bool = False,
-    skip_crosshair: bool = False,
-    skip_pytest: bool = False,
     stop_on_fail: bool = False,
     strict_ci: bool = False,
     auto_fix: bool = False,
@@ -252,11 +249,7 @@ def run_pipeline(
             [sys.executable, "-m", "ruff", "format", "--check", *targets]
         )
         ruff_rc, ruff_out = _run_subprocess([sys.executable, "-m", "ruff", "check", *targets])
-        type_rc, type_out = (
-            (0, "")
-            if skip_typecheck
-            else _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
-        )
+        type_rc, type_out = _run_subprocess([sys.executable, "-m", "basedpyright", *targets])
         style_ok = fmt_rc == 0 and ruff_rc == 0 and type_rc == 0
     stages.append(
         StageReport(
@@ -301,7 +294,7 @@ def run_pipeline(
         return early
 
     # Stage 4: CrossHair Z3 symbolic verification
-    if not skip_crosshair and effective_sym:
+    if effective_sym:
         ch = run_crosshair(effective_sym, analysis_kind="asserts,icontract")
         stages.append(
             StageReport(
@@ -315,59 +308,45 @@ def run_pipeline(
             )
         )
     else:
-        stages.append(
-            StageReport("symbolic", True, "CrossHair skipped or no @symbolic_verified targets.")
-        )
+        stages.append(StageReport("symbolic", True, "No @symbolic_verified targets in scope."))
     if early := stop():
         return early
 
     # Stage 5: pytest / Hypothesis / GPU differential tests
-    if not skip_pytest:
-        pt_cmd = [sys.executable, "-m", "pytest"]
-        if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
-            pt_cmd.append("--testmon")
-        elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
-            pt_cmd.extend(["-n", "auto", "--dist", "loadscope"])
-        pt_cmd.extend(pytest_targets or [])
-        pt_rc, pt_out = _run_subprocess(pt_cmd)
-        pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
-        stages.append(
-            StageReport(
-                "property_and_runtime",
-                pt_ok,
-                "pytest suite passed." if pt_ok else "pytest reported test failure(s).",
-                None if pt_ok else "skills/kcutedsl-testing/SKILL.md",
-                [] if pt_ok else pt_out,
-            )
+    pt_cmd = [sys.executable, "-m", "pytest"]
+    if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
+        pt_cmd.append("--testmon")
+    elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
+        pt_cmd.extend(["-n", "auto", "--dist", "loadscope"])
+    pt_cmd.extend(pytest_targets or [])
+    pt_rc, pt_out = _run_subprocess(pt_cmd)
+    pt_ok = pt_rc in (0, 5) if changed_only and not strict_ci else pt_rc == 0
+    stages.append(
+        StageReport(
+            "property_and_runtime",
+            pt_ok,
+            "pytest suite passed." if pt_ok else "pytest reported test failure(s).",
+            None if pt_ok else "skills/kcutedsl-testing/SKILL.md",
+            [] if pt_ok else pt_out,
         )
-        if early := stop():
-            return early
+    )
+    if early := stop():
+        return early
 
     # Stage 6: Independent audit (KA101-KA404) & Tach boundaries
     audit_diags = list(
         audit_paths(targets, check_completeness=not changed_only, strict_ci=strict_ci)
     )
-    if strict_ci:
-        skips = [
-            f
-            for f, on in (
-                ("--skip-typecheck", skip_typecheck),
-                ("--skip-crosshair", skip_crosshair),
-                ("--skip-pytest", skip_pytest),
-                ("--changed", changed_only),
+    if strict_ci and changed_only:
+        audit_diags.append(
+            Diagnostic(
+                "KA404",
+                "strict_ci forbids --changed incremental mode.",
+                "pyproject.toml",
+                1,
+                1,
             )
-            if on
-        ]
-        if skips:
-            audit_diags.append(
-                Diagnostic(
-                    "KA404",
-                    f"strict_ci forbids skipping stages: {', '.join(skips)}.",
-                    "pyproject.toml",
-                    1,
-                    1,
-                )
-            )
+        )
     tach_ran = Path("tach.toml").is_file()
     tach_cmd = [sys.executable, "-m", "tach", "check", *(["--exact"] if strict_ci else [])]
     tach_rc, tach_out = _run_subprocess(tach_cmd) if tach_ran else (0, "")
@@ -409,19 +388,10 @@ def _normalize_targets(raw: list[str]) -> list[str]:
     return [p for p in out if p] or ["src", "examples", "tests"]
 
 
-def _add_common_flags(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--format", choices=("text", "json"), default="text")
-    p.add_argument("--skip-typecheck", action="store_true")
-    p.add_argument("--skip-crosshair", action="store_true")
-    p.add_argument("--skip-pytest", action="store_true")
-    p.add_argument("--strict-ci", action="store_true")
-
-
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
-        prog="kcutedsl run", description="Staged verification & triage runner."
-    )
-    p.add_argument("targets", nargs="*")
+    p = argparse.ArgumentParser(prog="kcutedsl check", description="Unified DbC verification gate.")
+    p.add_argument("targets", nargs="*", help="Paths to check (default: src examples tests).")
+    p.add_argument("--lint-paths", nargs="+", default=None)
     p.add_argument("--symbolic", nargs="*", default=None)
     p.add_argument("--pytest-targets", nargs="*", default=None)
     p.add_argument("--stop-on-fail", action="store_true")
@@ -431,49 +401,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Incremental mode: check git-changed files + pytest --testmon.",
     )
-    _add_common_flags(p)
-    return p
-
-
-def build_check_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="kcutedsl check", description="Unified DbC verification gate.")
-    p.add_argument("--lint-paths", nargs="+", default=["src", "examples"])
-    p.add_argument("--symbolic-targets", nargs="*", default=None)
-    _add_common_flags(p)
+    p.add_argument("--strict-ci", action="store_true")
+    p.add_argument("--format", choices=("text", "json"), default="text")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
+    if a.lint_paths:
+        lint_t = list(a.lint_paths)
+        all_t = list(lint_t)
+        if Path("tests").exists() and "tests" not in all_t:
+            all_t.append("tests")
+    else:
+        all_t = _normalize_targets(a.targets)
+        lint_t = [p for p in all_t if p != "tests"] or all_t
     report = run_pipeline(
-        _normalize_targets(a.targets),
+        all_t,
+        lint_targets=lint_t,
         symbolic_targets=a.symbolic,
         pytest_targets=a.pytest_targets,
-        skip_typecheck=a.skip_typecheck,
-        skip_crosshair=a.skip_crosshair,
-        skip_pytest=a.skip_pytest,
         stop_on_fail=a.stop_on_fail,
         strict_ci=a.strict_ci,
         auto_fix=a.fix,
         changed_only=a.changed,
-    )
-    print(json.dumps(report.to_dict(), indent=2) if a.format == "json" else report.format_text())
-    return 0 if report.overall_ok else 1
-
-
-def check_main(argv: list[str] | None = None) -> int:
-    a = build_check_parser().parse_args(argv)
-    all_targets = list(a.lint_paths)
-    if Path("tests").exists() and "tests" not in all_targets:
-        all_targets.append("tests")
-    report = run_pipeline(
-        all_targets,
-        lint_targets=list(a.lint_paths),
-        symbolic_targets=a.symbolic_targets,
-        skip_typecheck=a.skip_typecheck,
-        skip_crosshair=a.skip_crosshair,
-        skip_pytest=a.skip_pytest,
-        strict_ci=a.strict_ci,
     )
     if a.format == "json":
         print(json.dumps(report.to_dict(), indent=2))

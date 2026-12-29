@@ -96,7 +96,7 @@ depends_on = ["kCuteDSL.rules"]
 
 [[modules]]
 path = "kCuteDSL.config"
-depends_on = ["kCuteDSL.linter.models"]
+depends_on = []
 
 [[modules]]
 path = "kCuteDSL.linter.analyzer"

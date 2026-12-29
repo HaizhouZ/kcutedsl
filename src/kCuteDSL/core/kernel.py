@@ -14,16 +14,6 @@ if TYPE_CHECKING:
     from kCuteDSL.types import CuteStreamLike
 
 
-def lightweight_kernel[K: type[CuteKernel[Any]]](cls: K) -> K:
-    """Opt-in marker allowing a compact (<=120-line) utility ``Spec`` + ``Kernel`` in one file.
-
-    All capability, trait, stream, Graph, and AOT rules remain strictly enforced; only
-    the ``KC505`` multi-file split between ``spec.py`` and ``kernel.py`` is relaxed.
-    """
-    cls.__kcutedsl_lightweight__ = True  # type: ignore[attr-defined]
-    return cls
-
-
 def common_kernel[F](fn: F) -> F:
     """Explicitly declare a shared top-level ``@cute.kernel`` / ``@cute.jit`` primitive.
 

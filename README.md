@@ -33,8 +33,8 @@ uv run --no-sync kcutedsl verify-framework
 # 运行统一严格验证门禁（ruff -> basedpyright -> ast-grep/ownership -> crosshair -> pytest -> audit/tach）
 uv run --no-sync kcutedsl check --strict-ci
 
-# 输出结构化 Agent Triage JSON（自动路由到对应 SKILL.md）
-uv run --no-sync kcutedsl run --format json
+# 快速增量迭代（git 改动文件 + pytest-testmon + 自动格式化）
+uv run --no-sync kcutedsl check --changed --fix --stop-on-fail --format json
 
 # 查询任意规则的定义与修复方法
 uv run --no-sync kcutedsl explain --all

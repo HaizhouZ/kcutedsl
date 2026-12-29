@@ -34,18 +34,13 @@ class {pascal}Spec(KernelSpec):
 """
 
 
-def _render_kernel(op_name: str, pascal: str, *, lightweight: bool) -> str:
-    prefix = "@lightweight_kernel\n" if lightweight else ""
+def _render_kernel(op_name: str, pascal: str) -> str:
     body = (
-        "        if idx < n_elems:\n            dst.store(src.load(idx), idx)"
-        if lightweight
-        else (
-            f"        ws = {pascal}Workspace(self.spec, src, dst)\n"
-            f"        op = {pascal}Operator(self.spec, ws.src_read(), ws.dst_write())\n"
-            "        if idx < n_elems:\n            op.apply_element(idx)"
-        )
+        f"        ws = {pascal}Workspace(self.spec, src, dst)\n"
+        f"        op = {pascal}Operator(self.spec, ws.src_read(), ws.dst_write())\n"
+        "        if idx < n_elems:\n            op.apply_element(idx)"
     )
-    return f"""{prefix}@aot_kernel("{op_name}")
+    return f"""@aot_kernel("{op_name}")
 class {pascal}Kernel(CuteKernel[{pascal}Spec]):
     \"\"\"OOP CuteKernel for {op_name}.\"\"\"
 
@@ -98,7 +93,6 @@ def scaffold_operator(
     dest_dir: str | Path,
     tests_dir: str | Path | None = None,
     package_prefix: str | None = None,
-    lightweight: bool = False,
     with_model: bool = False,
 ) -> list[Path]:
     """Generate a canonical kCuteDSL operator skeleton that passes lint & audit out of the box."""
@@ -107,46 +101,27 @@ def scaffold_operator(
     pascal, root, created = _to_pascal(op_name), Path(dest_dir), []
     mod = f"{package_prefix}.{op_name}" if package_prefix else op_name
 
-    if lightweight:
-        root.mkdir(parents=True, exist_ok=True)
-        op_file = root / f"{op_name}.py"
-        op_file.write_text(
-            f'"""Lightweight kCuteDSL operator: {pascal}."""\n\n'
+    pkg = root / op_name
+    pkg.mkdir(parents=True, exist_ok=True)
+    files: dict[str, str] = {
+        "__init__.py": (
+            f'"""Canonical kCuteDSL operator package: {op_name}."""\n\n'
             "from __future__ import annotations\n\n"
+            f"from {mod}.components import {pascal}Operator\n"
+            f"from {mod}.kernel import {pascal}Kernel\n"
+            f"from {mod}.spec import {pascal}Spec\n"
+            f"from {mod}.workspace import {pascal}Workspace\n\n"
+            "__all__ = [\n"
+            f'    "{pascal}Kernel", "{pascal}Operator", "{pascal}Spec", "{pascal}Workspace",\n'
+            "]\n"
+        ),
+        "spec.py": (
+            f'"""Spec for {pascal}Kernel."""\n\nfrom __future__ import annotations\n\n'
             "from dataclasses import dataclass\n\n"
-            "from kCuteDSL.aot import AotSpec, SymbolicTensorSpec, SymDim, aot_kernel\n"
             "from kCuteDSL.contracts import invariant\n"
-            "from kCuteDSL.core import (\n"
-            "    CuteKernel, GMemRead, GMemWrite, KernelSpec, LaunchConfig, lightweight_kernel,\n"
-            ")\n"
-            "from kCuteDSL.dsl import cute\n"
-            "from kCuteDSL.types import F32, CuteStreamLike, CuteTensorLike, IndexLike\n\n\n"
-            f"{_render_spec(pascal)}\n\n{_render_kernel(op_name, pascal, lightweight=True)}",
-            encoding="utf-8",
-        )
-        created.append(op_file)
-    else:
-        pkg = root / op_name
-        pkg.mkdir(parents=True, exist_ok=True)
-        files: dict[str, str] = {
-            "__init__.py": (
-                f'"""Canonical kCuteDSL operator package: {op_name}."""\n\n'
-                "from __future__ import annotations\n\n"
-                f"from {mod}.components import {pascal}Operator\n"
-                f"from {mod}.kernel import {pascal}Kernel\n"
-                f"from {mod}.spec import {pascal}Spec\n"
-                f"from {mod}.workspace import {pascal}Workspace\n\n"
-                "__all__ = [\n"
-                f'    "{pascal}Kernel", "{pascal}Operator", "{pascal}Spec", "{pascal}Workspace",\n'
-                "]\n"
-            ),
-            "spec.py": (
-                f'"""Spec for {pascal}Kernel."""\n\nfrom __future__ import annotations\n\n'
-                "from dataclasses import dataclass\n\n"
-                "from kCuteDSL.contracts import invariant\n"
-                f"from kCuteDSL.core import KernelSpec\n\n\n{_render_spec(pascal)}"
-            ),
-            "workspace.py": f'''"""Workspace for {pascal}Kernel."""
+            f"from kCuteDSL.core import KernelSpec\n\n\n{_render_spec(pascal)}"
+        ),
+        "workspace.py": f'''"""Workspace for {pascal}Kernel."""
 
 from __future__ import annotations
 
@@ -173,7 +148,7 @@ class {pascal}Workspace(KernelWorkspace[{pascal}Spec]):
     def dst_write(self) -> GMemWrite[F32]:
         return self._dst
 ''',
-            "components.py": f'''"""Component for {pascal}Kernel."""
+        "components.py": f'''"""Component for {pascal}Kernel."""
 
 from __future__ import annotations
 
@@ -198,20 +173,20 @@ class {pascal}Operator(KernelComponent[{pascal}Spec]):
     def apply_element(self, idx: IndexLike) -> None:
         self._dst.store(self._src.load(idx), idx)
 ''',
-            "kernel.py": (
-                f'"""CuteKernel for {op_name}."""\n\nfrom __future__ import annotations\n\n'
-                f"from {mod}.components import {pascal}Operator\n"
-                f"from {mod}.spec import {pascal}Spec\n"
-                f"from {mod}.workspace import {pascal}Workspace\n"
-                "from kCuteDSL.aot import AotSpec, SymbolicTensorSpec, SymDim, aot_kernel\n"
-                "from kCuteDSL.core import CuteKernel, GMemRead, GMemWrite, LaunchConfig\n"
-                "from kCuteDSL.dsl import cute\n"
-                "from kCuteDSL.types import F32, CuteStreamLike, CuteTensorLike, IndexLike\n\n\n"
-                f"{_render_kernel(op_name, pascal, lightweight=False)}"
-            ),
-        }
-        if with_model:
-            files["model.py"] = f'''"""IndexModel for {pascal}Kernel."""
+        "kernel.py": (
+            f'"""CuteKernel for {op_name}."""\n\nfrom __future__ import annotations\n\n'
+            f"from {mod}.components import {pascal}Operator\n"
+            f"from {mod}.spec import {pascal}Spec\n"
+            f"from {mod}.workspace import {pascal}Workspace\n"
+            "from kCuteDSL.aot import AotSpec, SymbolicTensorSpec, SymDim, aot_kernel\n"
+            "from kCuteDSL.core import CuteKernel, GMemRead, GMemWrite, LaunchConfig\n"
+            "from kCuteDSL.dsl import cute\n"
+            "from kCuteDSL.types import F32, CuteStreamLike, CuteTensorLike, IndexLike\n\n\n"
+            f"{_render_kernel(op_name, pascal)}"
+        ),
+    }
+    if with_model:
+        files["model.py"] = f'''"""IndexModel for {pascal}Kernel."""
 
 from __future__ import annotations
 
@@ -244,10 +219,10 @@ def check_{op_name}_grid_coverage(n: int, tpb: int) -> int:
     assert (grid_x - 1) * tpb < n
     return grid_x
 '''
-        for fname, content in files.items():
-            target = pkg / fname
-            target.write_text(content, encoding="utf-8")
-            created.append(target)
+    for fname, content in files.items():
+        target = pkg / fname
+        target.write_text(content, encoding="utf-8")
+        created.append(target)
 
     if tests_dir is not None:
         tdir = Path(tests_dir)
@@ -306,7 +281,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dest", type=Path, default=Path("src"))
     p.add_argument("--tests-dir", type=Path, default=Path("tests"))
     p.add_argument("--package-prefix", default=None)
-    p.add_argument("--lightweight", action="store_true")
     p.add_argument("--with-model", action="store_true")
     p.add_argument(
         "--register",
@@ -323,7 +297,6 @@ def main(argv: list[str] | None = None) -> int:
         dest_dir=a.dest,
         tests_dir=a.tests_dir,
         package_prefix=a.package_prefix,
-        lightweight=a.lightweight,
         with_model=a.with_model,
     )
     for p in created:
@@ -338,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         else ""
     )
     print(
-        f"next: uv run kcutedsl run {op_dir.as_posix()} "
+        f"next: uv run kcutedsl check {op_dir.as_posix()} "
         f"--fix --stop-on-fail --format json{test_flag}"
     )
     if not registered:

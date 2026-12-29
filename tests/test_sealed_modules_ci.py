@@ -147,12 +147,12 @@ def test_whitelist_p0_guards_block_pyright_relaxation_and_ka202_suppression(
     )
     assert any(d.code == "KA202" for d in audit_source(suppressed_hack, "<hack.py>"))
 
-    # --strict-ci must reject --skip-typecheck / --skip-pytest
+    # --strict-ci must reject --changed incremental mode
     report = run_pipeline(
         [str(tmp_path)],
-        skip_typecheck=True,
-        skip_pytest=True,
+        pytest_targets=[str(tmp_path)],
         strict_ci=True,
+        changed_only=True,
     )
     assert not report.overall_ok
     audit_stage = next(s for s in report.stages if s.stage == "audit")

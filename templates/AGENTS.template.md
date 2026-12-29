@@ -19,8 +19,8 @@ This repository uses **kCuteDSL** (strong-typed, OOP-first, Design-by-Contract f
 
 ## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)
 ```bash
-# Fast iterative loop (auto-format + stop on first failure + next_command):
-uv run kcutedsl run <path> --fix --stop-on-fail --format json
+# Fast incremental loop (auto-format + stop on first failure + next_command):
+uv run kcutedsl check --changed --fix --stop-on-fail --format json
 # Full pre-commit / CI gate:
 uv run kcutedsl check --strict-ci
 ```

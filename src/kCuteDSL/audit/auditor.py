@@ -107,8 +107,6 @@ _ALLOWED_KCUTEDSL_STRICT_KEYS = frozenset(
         "test-paths",
         "symbolic_targets",
         "symbolic-targets",
-        "lightweight_max_lines",
-        "lightweight-max-lines",
     ]
 )
 _VIEW_TO_ACCESS = {
@@ -454,17 +452,6 @@ def audit_sealed_modules(
                             p_str,
                         )
                     )
-        else:
-            for name, v in (
-                ("ignore_rules", cfg.ignore_rules),
-                ("baseline", cfg.baseline),
-                ("exclude", cfg.exclude),
-                ("per_path_select", cfg.per_path_select),
-            ):
-                if v:
-                    diags.append(
-                        _diag("KA404", f"strict_ci forbids [tool.kcutedsl].{name} ({v!r}).", p_str)
-                    )
         if not cfg.enforced_modules:
             diags.append(
                 _diag(
@@ -509,12 +496,7 @@ def audit_sealed_modules(
             continue
 
         if _is_under_any(fp, enforced_roots):
-            has_lw = any(
-                isinstance(s, ast.ClassDef)
-                and "lightweight_kernel" in _decorator_names(s.decorator_list)
-                for s in tree.body
-            )
-            if fp.name not in _CANONICAL_SEALED_FILES and not has_lw:
+            if fp.name not in _CANONICAL_SEALED_FILES:
                 diags.append(
                     _diag("KA401", f"Non-canonical file '{fp.name}' inside sealed module.", p_str)
                 )

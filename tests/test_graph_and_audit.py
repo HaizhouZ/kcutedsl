@@ -111,8 +111,7 @@ class BadKernel(CuteKernel[BadSpec]):
     )
     report = run_pipeline(
         [str(bad_dir)],
-        skip_typecheck=True,
-        skip_pytest=True,
+        pytest_targets=[str(bad_dir)],
         stop_on_fail=False,
     )
     assert report.overall_ok is False

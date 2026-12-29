@@ -18,8 +18,7 @@ Use this skill when creating or modifying a CuTe DSL operator (`Spec`, `Workspac
 ## Authoring Workflow
 1. **Always start from the scaffolder** (never hand-write boilerplate):
    ```bash
-   uv run kcutedsl new-op my_op --dest src --tests-dir tests --register
-   uv run kcutedsl new-op zero_fill --dest src --tests-dir tests --lightweight --register
+   uv run kcutedsl new-op my_op --dest src --register
    ```
 2. **Keep layers separated**:
    - `spec.py`: frozen compile-time constants + non-trivial `validate()`.
