@@ -225,6 +225,8 @@ def check_{op_name}_grid_coverage(n: int, tpb: int) -> int:
         created.append(target)
 
     if tests_dir is not None:
+        if not str(tests_dir).strip():
+            raise ValueError("tests_dir cannot be empty when specified.")
         tdir = Path(tests_dir)
         tdir.mkdir(parents=True, exist_ok=True)
         tfile = tdir / f"test_{op_name}.py"
