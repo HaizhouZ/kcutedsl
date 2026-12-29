@@ -247,7 +247,20 @@ def test_zero_fallback_and_untested_kernel_caught(tmp_path: Path) -> None:
 
     cfg = KCuteConfig(enforced_modules=("src/ops/demo",))
     sealed_diags = audit_sealed_modules([sealed], config=cfg, base_dir=tmp_path)
-    assert any(d.code == "KA402" and "fallback" in d.message for d in sealed_diags)
+    assert any(d.code == "KA402" and "Try" in d.message for d in sealed_diags)
+
+    # General grammar whitelist also blocks lazy imports, global, del, top-level exec, async
+    (sealed / "common.py").write_text(
+        "from __future__ import annotations\n"
+        "print('top-level side effect')\n"
+        "async def rogue_async() -> None:\n"
+        "    global X\n",
+        encoding="utf-8",
+    )
+    gen_diags = audit_sealed_modules([sealed], config=cfg, base_dir=tmp_path)
+    gen_msgs = "\n".join(d.message for d in gen_diags if d.code == "KA402")
+    assert "Expr" in gen_msgs
+    assert "AsyncFunctionDef" in gen_msgs
 
     comp_diags = audit_paths([sealed, tests_dir], check_completeness=True, base_dir=tmp_path)
     assert any(

@@ -118,6 +118,31 @@ _VIEW_TO_ACCESS = {
     "GMemReadWrite": "readwrite",
 }
 _CUTE_DECS = frozenset({"cute.kernel", "cutlass.cute.kernel", "cute.jit", "cutlass.cute.jit"})
+_ALLOWED_SEALED_TOP_STMTS = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.ClassDef,
+    ast.FunctionDef,
+    ast.Assign,
+    ast.AnnAssign,
+    ast.Expr,
+)
+_ALLOWED_SEALED_BODY_STMTS = (
+    ast.Assign,
+    ast.AnnAssign,
+    ast.AugAssign,
+    ast.Expr,
+    ast.Return,
+    ast.Pass,
+    ast.Assert,
+    ast.If,
+    ast.For,
+    ast.While,
+    ast.Break,
+    ast.Continue,
+    ast.With,
+    ast.Raise,
+)
 
 
 def _is_trivial_expr(test: ast.expr) -> bool:
@@ -495,13 +520,58 @@ def audit_sealed_modules(
                 )
             if fp.name != "__init__.py":
                 for st in tree.body:
-                    if isinstance(st, ast.ClassDef) and not (
-                        _cls_base_names(st) & _CANONICAL_SEALED_BASES
+                    # General closed-world top-level statement whitelist
+                    if not isinstance(st, _ALLOWED_SEALED_TOP_STMTS) or (
+                        isinstance(st, ast.Expr)
+                        and not (
+                            isinstance(st.value, ast.Constant) and isinstance(st.value.value, str)
+                        )
                     ):
                         diags.append(
-                            _diag("KA401", f"Rogue class '{st.name}' in sealed module.", p_str, st)
+                            _diag(
+                                "KA402",
+                                f"Non-whitelisted top-level statement '{type(st).__name__}' "
+                                "in sealed module.",
+                                p_str,
+                                st,
+                            )
                         )
-                    elif isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        continue
+                    if isinstance(st, ast.ClassDef):
+                        if not (_cls_base_names(st) & _CANONICAL_SEALED_BASES):
+                            diags.append(
+                                _diag(
+                                    "KA401", f"Rogue class '{st.name}' in sealed module.", p_str, st
+                                )
+                            )
+                        for member in st.body:
+                            if isinstance(member, ast.FunctionDef):
+                                for sub in ast.walk(member):
+                                    if (
+                                        sub is not member
+                                        and isinstance(sub, ast.stmt)
+                                        and not isinstance(sub, _ALLOWED_SEALED_BODY_STMTS)
+                                    ):
+                                        diags.append(
+                                            _diag(
+                                                "KA402",
+                                                f"Non-whitelisted statement '{type(sub).__name__}' "
+                                                f"in sealed method '{st.name}.{member.name}'.",
+                                                p_str,
+                                                sub,
+                                            )
+                                        )
+                            elif not isinstance(member, _ALLOWED_SEALED_BODY_STMTS):
+                                diags.append(
+                                    _diag(
+                                        "KA402",
+                                        f"Non-whitelisted class body statement "
+                                        f"'{type(member).__name__}' in sealed class '{st.name}'.",
+                                        p_str,
+                                        member,
+                                    )
+                                )
+                    elif isinstance(st, ast.FunctionDef):
                         decs = _decorator_names(st.decorator_list)
                         allowed_fn = (
                             ("common_kernel" in decs and bool(decs & _CUTE_DECS))
@@ -523,6 +593,21 @@ def audit_sealed_modules(
                                     st,
                                 )
                             )
+                        for sub in ast.walk(st):
+                            if (
+                                sub is not st
+                                and isinstance(sub, ast.stmt)
+                                and not isinstance(sub, _ALLOWED_SEALED_BODY_STMTS)
+                            ):
+                                diags.append(
+                                    _diag(
+                                        "KA402",
+                                        f"Non-whitelisted statement '{type(sub).__name__}' "
+                                        f"in sealed function '{st.name}'.",
+                                        p_str,
+                                        sub,
+                                    )
+                                )
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
                     for a in node.names:
@@ -560,15 +645,6 @@ def audit_sealed_modules(
                                 node,
                             )
                         )
-                elif isinstance(node, ast.Try) and node.handlers:
-                    diags.append(
-                        _diag(
-                            "KA402",
-                            "try/except fallback block is forbidden inside sealed operator module.",
-                            p_str,
-                            node,
-                        )
-                    )
         elif _is_under_any(fp, [root]) and not _is_under_any(fp, [framework_root, *test_roots]):
             for node in ast.walk(tree):
                 if isinstance(node, ast.ClassDef) and (_cls_base_names(node) & _GPU_OP_BASES):
