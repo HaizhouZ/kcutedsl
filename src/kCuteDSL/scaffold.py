@@ -277,11 +277,17 @@ def register_enforced_module(op_path: Path, pyproject_path: Path = Path("pyproje
     return True
 
 
+def _non_empty_path(raw: str) -> Path:
+    if not raw.strip():
+        raise argparse.ArgumentTypeError("path argument cannot be empty")
+    return Path(raw)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="kcutedsl new-op", description="Scaffold a kCuteDSL operator.")
     p.add_argument("op_name", help="Snake_case operator name.")
-    p.add_argument("--dest", type=Path, default=Path("src"))
-    p.add_argument("--tests-dir", type=Path, default=None)
+    p.add_argument("--dest", type=_non_empty_path, default=Path("src"))
+    p.add_argument("--tests-dir", type=_non_empty_path, default=None)
     p.add_argument("--package-prefix", default=None)
     p.add_argument("--with-model", action="store_true")
     p.add_argument(
