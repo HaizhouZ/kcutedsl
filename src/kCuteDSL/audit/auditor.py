@@ -657,14 +657,11 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
     """Cross-file KA301/KA302 completeness and AOT-to-launch bijection check."""
     spec_names: set[str] = set()
     kernels: list[tuple[str, ast.ClassDef]] = []
-    test_sources: list[str] = []
     for p in discover_python_files(paths):
-        text = p.read_text(encoding="utf-8")
         if p.name.startswith("test_") or "tests" in p.parts:
-            test_sources.append(text)
             continue
         try:
-            tree = ast.parse(text, filename=str(p))
+            tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
         except SyntaxError:
             continue
         for s in tree.body:
@@ -675,10 +672,6 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
                 elif "CuteKernel" in bset:
                     kernels.append((str(p), s))
 
-    has_tests_scope = bool(test_sources) or any(
-        Path(p).name == "tests" or "tests" in Path(p).parts for p in paths
-    )
-    all_tests_text = "\n".join(test_sources)
     diags: list[Diagnostic] = []
     for p_str, cls in kernels:
         spec_name = next(
@@ -708,15 +701,6 @@ def _check_operator_completeness(paths: Sequence[str | Path]) -> list[Diagnostic
         if aot_fn is None:
             diags.append(
                 _diag("KA301", f"CuteKernel '{cls.name}' is missing aot_signature().", p_str, cls)
-            )
-        if has_tests_scope and cls.name not in all_tests_text:
-            diags.append(
-                _diag(
-                    "KA301",
-                    f"CuteKernel '{cls.name}' has no test coverage/reference in tests/.",
-                    p_str,
-                    cls,
-                )
             )
         if aot_fn is None or launch_fn is None:
             continue

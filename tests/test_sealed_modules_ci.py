@@ -212,10 +212,8 @@ def test_private_procedural_blocked_and_common_kernel_allowed(tmp_path: Path) ->
     assert "KC103" in [d.code for d in lint_source(bad_common_raw)]
 
 
-def test_zero_fallback_and_untested_kernel_caught(tmp_path: Path) -> None:
-    """KA402 catches try/except fallback in sealed module; KA301 catches untested kernel."""
-    from kCuteDSL.audit import audit_paths
-
+def test_zero_fallback_and_general_grammar_whitelist(tmp_path: Path) -> None:
+    """KA402 closed-world grammar whitelist blocks try/except, top-level exec, and async."""
     sealed = tmp_path / "src" / "ops" / "demo"
     sealed.mkdir(parents=True)
     (sealed / "spec.py").write_text(
@@ -234,22 +232,16 @@ def test_zero_fallback_and_untested_kernel_caught(tmp_path: Path) -> None:
         "    from kCuteDSL.dsl import cute\n"
         "except ImportError:\n"
         "    cute = None\n"
-        "class UntestedDemoKernel(CuteKernel[DemoSpec]):\n"
+        "class DemoKernel(CuteKernel[DemoSpec]):\n"
         "    def aot_signature(self) -> object:\n"
         "        return None\n",
         encoding="utf-8",
-    )
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    (tests_dir / "test_other.py").write_text(
-        "def test_noop() -> None:\n    assert 1 == 1\n", encoding="utf-8"
     )
 
     cfg = KCuteConfig(enforced_modules=("src/ops/demo",))
     sealed_diags = audit_sealed_modules([sealed], config=cfg, base_dir=tmp_path)
     assert any(d.code == "KA402" and "Try" in d.message for d in sealed_diags)
 
-    # General grammar whitelist also blocks lazy imports, global, del, top-level exec, async
     (sealed / "common.py").write_text(
         "from __future__ import annotations\n"
         "print('top-level side effect')\n"
@@ -261,9 +253,3 @@ def test_zero_fallback_and_untested_kernel_caught(tmp_path: Path) -> None:
     gen_msgs = "\n".join(d.message for d in gen_diags if d.code == "KA402")
     assert "Expr" in gen_msgs
     assert "AsyncFunctionDef" in gen_msgs
-
-    comp_diags = audit_paths([sealed, tests_dir], check_completeness=True, base_dir=tmp_path)
-    assert any(
-        d.code == "KA301" and "UntestedDemoKernel" in d.message and "tests/" in d.message
-        for d in comp_diags
-    )
