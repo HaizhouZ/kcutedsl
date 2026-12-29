@@ -162,6 +162,26 @@ rule:
                 kind: with_clause
                 regex: "allow_host_comm\\("
 ---
+id: KC401-no-exempt-in-gpu
+language: python
+severity: error
+message: "allow_host_comm() is forbidden inside launch() / @cute.jit / @cute.kernel (CUDA Graph capture path)."
+rule:
+  pattern: allow_host_comm($$$)
+  any:
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has:
+          field: name
+          regex: "^launch(_|$)"
+    - inside:
+        kind: decorated_definition
+        stopBy: end
+        has:
+          kind: decorator
+          regex: "@(cutlass\\.)?cute\\.(kernel|jit)"
+---
 id: KC506
 language: python
 severity: error

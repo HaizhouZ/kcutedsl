@@ -293,9 +293,30 @@ class SolverKernel(CuteKernel[SolverSpec]):
 """
     assert _codes(leaked_outside_with) == ["KC401"]
 
+    # allow_host_comm is forbidden inside launch() / @cute.jit / @cute.kernel
+    bad_in_launch = """
+class SolverKernel(CuteKernel[SolverSpec]):
+    @cute.jit
+    def launch(self, r: CuteTensorLike, stream: CuteStreamLike) -> None:
+        with allow_host_comm(reason="attempting to hide sync inside launch path"):
+            _ = r.item()
+"""
+    assert "KC401" in _codes(bad_in_launch)
+
+    # Static KA201 catches trivial/missing reason in allow_host_comm() without running it
+    from kCuteDSL.audit import audit_source
+
+    bad_reason_src = """
+def f(r: object) -> None:
+    with allow_host_comm(reason="ok"):
+        _ = r
+"""
+    assert any(d.code == "KA201" for d in audit_source(bad_reason_src, "<bad_reason.py>"))
+
     # allow_host_comm rejects trivial/short reasons at runtime and works as `with` block
+    exempt_fn = allow_host_comm
     with pytest.raises(ConceptError, match="concrete reason"):
-        allow_host_comm(reason="ok")
+        exempt_fn(reason="ok")
 
     with allow_host_comm(reason="read scalar convergence norm after graph replay") as ctx:
         assert ctx.reason.startswith("read scalar")

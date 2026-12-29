@@ -299,24 +299,40 @@ def audit_source(
                                 )
                             )
 
-        if (
-            isinstance(node, ast.Call)
-            and (leaf := _attr_chain(node.func).rsplit(".", 1)[-1]) in _TOLERANCE_CALLEES
-        ):
-            for kw in node.keywords:
-                if (
-                    kw.arg in {"atol", "rtol"}
-                    and (val := _num_const(kw.value)) is not None
-                    and val > 0.1
-                ):
+        if isinstance(node, ast.Call):
+            leaf = _attr_chain(node.func).rsplit(".", 1)[-1]
+            if leaf == "allow_host_comm":
+                r_kw = next((kw.value for kw in node.keywords if kw.arg == "reason"), None)
+                r_val = (
+                    r_kw.value.strip()
+                    if isinstance(r_kw, ast.Constant) and isinstance(r_kw.value, str)
+                    else ""
+                )
+                if len(r_val) < 8 or r_val.lower().strip(".! ") in _FILLER_REASONS:
                     diags.append(
                         _diag(
-                            "KA103",
-                            f"Overly loose tolerance {kw.arg}={val} (> 0.1) in '{leaf}()'.",
+                            "KA201",
+                            "allow_host_comm requires a literal concrete reason "
+                            f"(>= 8 chars, non-filler), got {r_val!r}.",
                             path_str,
-                            kw,
+                            node,
                         )
                     )
+            if leaf in _TOLERANCE_CALLEES:
+                for kw in node.keywords:
+                    if (
+                        kw.arg in {"atol", "rtol"}
+                        and (val := _num_const(kw.value)) is not None
+                        and val > 0.1
+                    ):
+                        diags.append(
+                            _diag(
+                                "KA103",
+                                f"Overly loose tolerance {kw.arg}={val} (> 0.1) in '{leaf}()'.",
+                                path_str,
+                                kw,
+                            )
+                        )
 
     filtered = [
         d
