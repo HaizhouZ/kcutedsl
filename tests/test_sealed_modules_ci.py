@@ -147,17 +147,20 @@ def test_whitelist_p0_guards_block_pyright_relaxation_and_ka202_suppression(
     )
     assert any(d.code == "KA202" for d in audit_source(suppressed_hack, "<hack.py>"))
 
-    # --strict-ci must reject --changed incremental mode
+    # --strict-ci must reject --changed incremental mode and --symbolic override
     report = run_pipeline(
         [str(tmp_path)],
         pytest_targets=[str(tmp_path)],
         strict_ci=True,
         changed_only=True,
+        symbolic_targets=[str(tmp_path / "noop.py")],
     )
     assert not report.overall_ok
     audit_stage = next(s for s in report.stages if s.stage == "audit")
     assert not audit_stage.ok
-    assert any(d["code"] == "KA404" for d in audit_stage.details)
+    ka404_msgs = [d["message"] for d in audit_stage.details if d["code"] == "KA404"]
+    assert any("--changed" in m for m in ka404_msgs)
+    assert any("--symbolic" in m for m in ka404_msgs)
 
 
 def test_private_procedural_blocked_and_common_kernel_allowed(tmp_path: Path) -> None:

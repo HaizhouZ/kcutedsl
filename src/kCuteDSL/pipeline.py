@@ -33,7 +33,7 @@ _SYM_DECS = frozenset(
 )
 
 
-_PURE_CONTRACT_FILES = frozenset({"model.py", "contracts.py"})
+_PURE_CONTRACT_FILES = frozenset({"model.py"})
 
 
 def _discover_symbolic_files(targets: list[str]) -> tuple[list[str], dict[str, int]]:
@@ -237,7 +237,7 @@ def run_pipeline(
 
     # Stage 1: File & symbolic-contract discovery
     discovered_sym, summary = _discover_symbolic_files(targets)
-    effective_sym = symbolic_targets if symbolic_targets is not None else discovered_sym
+    effective_sym = discovered_sym if (strict_ci or symbolic_targets is None) else symbolic_targets
     stages.append(
         StageReport(
             "index",
@@ -343,6 +343,17 @@ def run_pipeline(
                     1,
                 )
             )
+        if strict_ci and symbolic_targets is not None:
+            audit_diags.append(
+                Diagnostic(
+                    "KA404",
+                    "strict_ci forbids overriding auto-discovered CrossHair targets "
+                    "with --symbolic.",
+                    "pyproject.toml",
+                    1,
+                    1,
+                )
+            )
         tach_ran = Path("tach.toml").is_file()
         tach_cmd = [sys.executable, "-m", "tach", "check", *(["--exact"] if strict_ci else [])]
         tach_rc, tach_out = _run_subprocess(tach_cmd) if tach_ran else (0, "")
@@ -391,7 +402,7 @@ def _normalize_targets(raw: list[str]) -> list[str]:
         out.extend(
             item.removeprefix("target=").split(",") if item.startswith("target=") else [item]
         )
-    return [p for p in out if p] or ["src", "examples", "tests"]
+    return [p for p in out if p] or [d for d in ("src", "examples", "tests") if Path(d).exists()]
 
 
 def build_parser() -> argparse.ArgumentParser:
