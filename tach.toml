@@ -1,0 +1,184 @@
+source_roots = ["src"]
+exact = true
+forbid_circular_dependencies = true
+ignore_type_checking_imports = true
+
+# --- kCuteDSL internal modular architecture (strictly acyclic & exact) ---
+[[modules]]
+path = "kCuteDSL.traits"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.contracts"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.types"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.dsl"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.core.spec"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.contracts"]
+
+[[modules]]
+path = "kCuteDSL.core.views"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.core.spec"]
+
+[[modules]]
+path = "kCuteDSL.core.component"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.core.spec", "kCuteDSL.core.views"]
+
+[[modules]]
+path = "kCuteDSL.core.workspace"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.contracts", "kCuteDSL.core.spec", "kCuteDSL.core.views"]
+
+[[modules]]
+path = "kCuteDSL.core.smem_arena"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.contracts"]
+
+[[modules]]
+path = "kCuteDSL.core.kernel"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.core.spec", "kCuteDSL.aot.compiler"]
+
+[[modules]]
+path = "kCuteDSL.core"
+depends_on = [
+    "kCuteDSL.core.component",
+    "kCuteDSL.core.kernel",
+    "kCuteDSL.core.smem_arena",
+    "kCuteDSL.core.spec",
+    "kCuteDSL.core.views",
+    "kCuteDSL.core.workspace",
+]
+
+[[modules]]
+path = "kCuteDSL.aot"
+depends_on = [
+    "kCuteDSL.aot.cli",
+    "kCuteDSL.aot.compiler",
+    "kCuteDSL.aot.graph",
+    "kCuteDSL.aot.stream",
+    "kCuteDSL.aot.stubs",
+]
+
+[[modules]]
+path = "kCuteDSL.aot.cli"
+depends_on = ["kCuteDSL.aot.compiler", "kCuteDSL.aot.stubs"]
+
+[[modules]]
+path = "kCuteDSL.aot.stream"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.contracts"]
+
+[[modules]]
+path = "kCuteDSL.aot.graph"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.contracts", "kCuteDSL.aot.stream"]
+
+[[modules]]
+path = "kCuteDSL.aot.compiler"
+depends_on = [
+    "kCuteDSL.traits",
+    "kCuteDSL.contracts",
+    "kCuteDSL.aot.stream",
+    "kCuteDSL.aot.stubs",
+]
+
+[[modules]]
+path = "kCuteDSL.aot.stubs"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.linter.models"
+depends_on = ["kCuteDSL.rules"]
+
+[[modules]]
+path = "kCuteDSL.config"
+depends_on = ["kCuteDSL.linter.models"]
+
+[[modules]]
+path = "kCuteDSL.linter.analyzer"
+depends_on = ["kCuteDSL.traits", "kCuteDSL.linter.ast_grep", "kCuteDSL.linter.models"]
+
+[[modules]]
+path = "kCuteDSL.linter.ast_grep"
+depends_on = ["kCuteDSL.linter.models"]
+
+[[modules]]
+path = "kCuteDSL.audit"
+depends_on = [
+    "kCuteDSL.config",
+    "kCuteDSL.linter.analyzer",
+    "kCuteDSL.linter.ast_grep",
+    "kCuteDSL.linter.models",
+]
+
+[[modules]]
+path = "kCuteDSL.rules"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.scaffold"
+depends_on = []
+
+[[modules]]
+path = "kCuteDSL.testing"
+depends_on = [
+    "kCuteDSL.traits",
+    "kCuteDSL.types",
+    "kCuteDSL.core.views",
+    "kCuteDSL.aot.graph",
+    "kCuteDSL.aot.stream",
+]
+
+[[modules]]
+path = "kCuteDSL.pipeline"
+depends_on = [
+    "kCuteDSL.audit",
+    "kCuteDSL.linter.analyzer",
+    "kCuteDSL.linter.models",
+    "kCuteDSL.testing",
+]
+
+[[modules]]
+path = "kCuteDSL.verification"
+depends_on = [
+    "kCuteDSL.traits",
+    "kCuteDSL.core",
+    "kCuteDSL.aot",
+    "kCuteDSL.audit",
+    "kCuteDSL.linter.analyzer",
+    "kCuteDSL.linter.ast_grep",
+    "kCuteDSL.rules",
+]
+
+[[modules]]
+path = "kCuteDSL.cli"
+depends_on = [
+    "kCuteDSL.aot.cli",
+    "kCuteDSL.audit",
+    "kCuteDSL.config",
+    "kCuteDSL.linter.analyzer",
+    "kCuteDSL.linter.models",
+    "kCuteDSL.pipeline",
+    "kCuteDSL.rules",
+    "kCuteDSL.scaffold",
+    "kCuteDSL.verification",
+]
+
+[[interfaces]]
+expose = [
+    "BeartypeException",
+    "ContractBase",
+    "ViolationError",
+    "beartype",
+    "dbc_class",
+    "ensure",
+    "host_contract",
+    "invariant",
+    "require",
+    "snapshot",
+]
+from = ["kCuteDSL.contracts"]

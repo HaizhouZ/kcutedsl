@@ -1,0 +1,38 @@
+# AGENTS.md — kCuteDSL Repository Governance
+
+You are working inside **kCuteDSL**, a strong-typed, OOP-first, Design-by-Contract Python framework for NVIDIA CUTLASS CuTe DSL.
+Every change (human or AI) MUST obey the contracts and unified verification gate below.
+
+## 1. Trust Boundary & Core Rules
+- **Trust Boundary**: `kCuteDSL` governs business OOP architecture, ownership/permissions, module boundaries, and AOT/CUDA-Graph hygiene — **not** CuTe DSL hardware internals. Call `TiledCopy`, `TiledMma`, `Swizzle`, TMA, WGMMA, `tcgen05`, `SmemAllocator`, and `@cute.extern` directly inside `CuteKernel` / `KernelComponent`.
+- **Canonical OOP Layers** (scaffold new operators with `uv run kcutedsl new-op <name> --dest examples`):
+  1. `spec.py`: `@dataclass(frozen=True)` `KernelSpec` with `@invariant` and/or real `validate(self)`.
+  2. `workspace.py`: `MoveOnly` `KernelWorkspace` / `SmemWorkspace` owning private `self._*` buffers and exposing only `@public_access` typed views (`GMemRead[F32]`, etc.); zero compute loops.
+  3. `components.py`: `NonAssignable` `KernelComponent` holding borrowed views and derived CuTe atoms (auto-frozen after `__init__`, no `object.__setattr__`).
+  4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host syncs, and 1:1 `aot_signature()` ↔ `launch()` capability views.
+  5. `model.py` (optional): pure-Python `IndexModel` & `@symbolic_verified` CrossHair contracts.
+- **Design by Contract & Enforcement Stack**:
+  - `tach.toml` (`tach check`): strictly acyclic module dependencies and public interfaces.
+  - `basedpyright --strict` (`reportPrivateUsage = "error"`): strict typing, private visibility, `NonAssignable` (`KC202`), and capability direction (`KC204`).
+  - Rust `ast-grep` (`src/kCuteDSL/linter/rules/kcutedsl.yml`): declarative CuTe DSL & audit syntax rules (`KC101`–`KC103`, `KC302`–`KC303`, `KC401`, `KC501`, `KC504`, `KC506`, `KC508`, `KA104`, `KA202`).
+  - Python ownership analyzer (`src/kCuteDSL/linter/analyzer.py`): path-sensitive `MoveOnly` (`KC201`), `LinearResource` (`KC203`), and `SmemAllocator` (`KC301`).
+  - `__init_subclass__`: class invariants (`KC104`, `KC402`, `KC502`, `KC503`, `KC505`, `KC507`).
+  - `kCuteDSL.contracts` (`ContractBase`, `@require`, `@ensure`, `@invariant`, `@host_contract`): host-only DbC — NEVER decorate `@cute.kernel`/`@cute.jit`.
+  - Sealed-module CI (`[tool.kcutedsl].enforced_modules` + `--strict-ci`): enforces `KA101`–`KA404`.
+- **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>`.
+
+## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)
+```bash
+# Fast iterative fix loop (auto-format + stop on first failure + next_command):
+uv run --no-sync kcutedsl run <path> --fix --stop-on-fail --format json
+# Full pre-commit / CI gate:
+uv run --no-sync kcutedsl verify-framework
+uv run --no-sync kcutedsl check --strict-ci
+```
+
+## 3. Available Skills (Read On Demand)
+- `skills/kcutedsl-arch/SKILL.md` — Design by Contract & module boundaries (`tach.toml`, `icontract`, `@host_contract`).
+- `skills/kcutedsl-authoring/SKILL.md` — Canonical OOP layers, `SmemArena`, `@cute.jit` helpers, `@cute.extern`, scaffolder, & `KC*` rules.
+- `skills/kcutedsl-aot-graph/SKILL.md` — `AotSpec`, `@variants(...)`, `--emit-stubs`, `--emit-cmake`, `CudaStream`/`CudaEvent`, and stale-guarded `CudaGraphRunner`.
+- `skills/kcutedsl-testing/SKILL.md` — Hypothesis PBT, `RuleBasedStateMachine`, GPU differential/Graph checks, and CrossHair `@symbolic_verified`.
+- `skills/kcutedsl-verify/SKILL.md` — Unified `kcutedsl check`/`run` triage loop, progressive baselines, and anti-cheating audit (`KA101`–`KA404`).

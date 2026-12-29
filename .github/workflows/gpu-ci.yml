@@ -1,0 +1,46 @@
+name: kCuteDSL GPU AOT & CUDA Graph Gate
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcutedsl-gpu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gpu-verify:
+    name: Real GPU AOT, Stream & CUDA Graph Verification
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-gpu'
+    runs-on: [self-hosted, linux, gpu]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check NVIDIA GPU availability
+        run: nvidia-smi
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync locked environment with CUDA & CuTe DSL extras
+        run: uv sync --frozen --extra cuda
+
+      - name: Run full unified verification gate (CPU + GPU)
+        run: uv run --no-sync kcutedsl check --strict-ci
+
+      - name: Compile and export AOT C/object/shared-library artifacts
+        run: uv run --no-sync kcutedsl aot examples.vec_add.kernel --export-dir build/aot --build-shared
+
+      - name: Upload exported AOT artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcutedsl-aot-artifacts
+          path: build/aot/

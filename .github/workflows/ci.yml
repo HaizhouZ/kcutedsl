@@ -1,0 +1,57 @@
+name: kCuteDSL CI Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcutedsl-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  self-verify:
+    name: Unified Verification Gate (ruff / basedpyright / AST lint / CrossHair / pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Verify lockfile is up to date
+        run: uv lock --check
+
+      - name: Install Python 3.12 and locked dev dependencies
+        run: uv sync --frozen
+
+      - name: Run automated framework completeness & Tach boundary verifier
+        run: uv run --no-sync kcutedsl verify-framework
+
+      - name: Run unified kCuteDSL DbC self-verification gate
+        run: uv run --no-sync kcutedsl check --strict-ci
+
+      - name: Emit machine-readable AST/ownership lint & audit reports
+        run: |
+          uv run --no-sync kcutedsl lint --format json src examples > kcutedsl-lint-report.json
+          uv run --no-sync kcutedsl audit --format json src examples tests > kcutedsl-audit-report.json
+
+      - name: Verify AOT kernel discovery and deterministic fingerprints
+        run: uv run --no-sync kcutedsl aot examples.vec_add.kernel --dry-run
+
+      - name: Upload diagnostics artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcutedsl-diagnostics
+          path: |
+            kcutedsl-lint-report.json
+            kcutedsl-audit-report.json

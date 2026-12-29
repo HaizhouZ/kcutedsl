@@ -1,0 +1,93 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kCuteDSL"
+version = "0.1.0"
+description = "OOP-first, trait-enforced Python framework, AST/ownership linter, automated AOT/stream/CUDA-Graph runtime, and Hypothesis/CrossHair verification suite for NVIDIA CUTLASS CuTe DSL."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "ast-grep-cli>=0.51.4",
+    "beartype>=0.23.1",
+    "icontract>=2.7.3",
+    "tach>=0.35.3",
+    "typing-extensions>=4.12.0",
+]
+
+[project.optional-dependencies]
+cuda = [
+    "nvidia-cutlass-dsl>=4.0.0",
+    "cuda-python>=12.0.0",
+    "torch>=2.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "hypothesis>=6.115.0",
+    "crosshair-tool>=0.0.80",
+    "ruff>=0.8.0",
+    "basedpyright>=1.22.0",
+    "pre-commit>=4.0.0",
+]
+
+[project.scripts]
+kcutedsl = "kCuteDSL.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kCuteDSL"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests", "examples"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4", "PIE", "PT", "RET", "SIM", "RUF"]
+ignore = [
+    "RUF001", # allow CJK punctuation in Chinese docs/messages when intentional
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
+combine-as-imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "cuda: tests requiring live NVIDIA CUDA GPU and nvidia-cutlass-dsl runtime",
+    "symbolic: tests invoking CrossHair Z3 symbolic execution",
+]
+
+[tool.pyright]
+pythonVersion = "3.12"
+include = ["src", "examples", "tests"]
+typeCheckingMode = "strict"
+reportMissingImports = "warning"
+reportMissingTypeStubs = "none"
+reportUnknownMemberType = "none"
+reportUnknownVariableType = "none"
+reportUnknownArgumentType = "none"
+reportUnknownLambdaType = "none"
+
+[tool.kcutedsl]
+strict_ci = true
+enforced_modules = [
+    "examples/vec_add",
+    "examples/tiled_copy",
+    "examples/multidomain_sim/domains/rigid_body",
+    "examples/multidomain_sim/domains/fem",
+    "examples/multidomain_sim/domains/mpm",
+    "examples/multidomain_sim/solver/pcg",
+]

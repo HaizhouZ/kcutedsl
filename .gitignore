@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+.python-version
+
+# Testing & Verification
+.pytest_cache/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# CuTe DSL / MLIR / CUDA artifacts
+*.mlir
+*.ptx
+*.cubin
+*.fatbin
+.cutlass_cache/
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
