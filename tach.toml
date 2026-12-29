@@ -128,7 +128,10 @@ path = "kCuteDSL.testing"
 depends_on = [
     "kCuteDSL.traits",
     "kCuteDSL.types",
+    "kCuteDSL.config",
+    "kCuteDSL.core",
     "kCuteDSL.core.views",
+    "kCuteDSL.aot",
     "kCuteDSL.aot.graph",
     "kCuteDSL.aot.stream",
 ]

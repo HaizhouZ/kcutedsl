@@ -29,8 +29,7 @@ def test_ci_and_precommit_yaml_files_are_valid() -> None:
     ci_doc = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "self-verify" in ci_doc["jobs"]
-    assert "kcutedsl check" in ci_text or "kcutedsl-check" in ci_text
-    assert "kcutedsl verify-framework" in ci_text
+    assert "kcutedsl check" in ci_text
     assert "uv lock --check" in ci_text
 
     ci_tmpl_text = (REPO_ROOT / "templates" / "ci.template.yml").read_text(encoding="utf-8")

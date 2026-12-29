@@ -52,7 +52,14 @@ def run_crosshair(
     cwd = os.getcwd()
     existing_pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{cwd}{os.pathsep}{existing_pp}" if existing_pp else cwd
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False, env=env, timeout=30)
+    except subprocess.TimeoutExpired as exc:
+        return CrossHairResult(
+            returncode=124,
+            stdout=str(exc.stdout or ""),
+            stderr=f"CrossHair timed out after 30s on {targets}",
+        )
     return CrossHairResult(
         returncode=proc.returncode,
         stdout=proc.stdout.strip(),

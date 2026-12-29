@@ -24,10 +24,15 @@ _SYM_DECS = frozenset(
         "kCuteDSL.testing.symbolic_verified",
         "require",
         "ensure",
+        "invariant",
         "icontract.require",
         "icontract.ensure",
+        "icontract.invariant",
     }
 )
+
+
+_PURE_CONTRACT_FILES = frozenset({"model.py", "contracts.py"})
 
 
 def _discover_symbolic_files(targets: list[str]) -> tuple[list[str], dict[str, int]]:
@@ -44,6 +49,17 @@ def _discover_symbolic_files(targets: list[str]) -> tuple[list[str], dict[str, i
             for s in tree.body
             if isinstance(s, ast.FunctionDef) and (decorator_names(s.decorator_list) & _SYM_DECS)
         )
+        if p.name in _PURE_CONTRACT_FILES:
+            for s in tree.body:
+                if isinstance(s, ast.ClassDef):
+                    if decorator_names(s.decorator_list) & _SYM_DECS:
+                        found += 1
+                    found += sum(
+                        1
+                        for m in s.body
+                        if isinstance(m, ast.FunctionDef)
+                        and (decorator_names(m.decorator_list) & _SYM_DECS)
+                    )
         if found:
             sym_files.append(str(p))
             sym_count += found

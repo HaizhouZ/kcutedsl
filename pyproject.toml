@@ -38,6 +38,9 @@ dev = [
 [project.scripts]
 kcutedsl = "kCuteDSL.cli:main"
 
+[project.entry-points.pytest11]
+kcutedsl = "kCuteDSL.testing.auto_plugin"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/kCuteDSL"]
 
@@ -65,8 +68,8 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["tests"]
-addopts = "-q"
+testpaths = ["tests", "examples"]
+addopts = "-q -p kCuteDSL.testing.auto_plugin"
 markers = [
     "cuda: tests requiring live NVIDIA CUDA GPU and nvidia-cutlass-dsl runtime",
     "symbolic: tests invoking CrossHair Z3 symbolic execution",

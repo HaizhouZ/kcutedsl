@@ -1,11 +1,6 @@
 repos:
   - repo: local
     hooks:
-      - id: kcutedsl-verify-framework
-        name: kCuteDSL meta-completeness, Z3 theorems & Tach --exact gate
-        entry: uv run --no-sync kcutedsl verify-framework
-        language: system
-        pass_filenames: false
       - id: kcutedsl-self-verify
         name: kCuteDSL unified strict-CI self-verification gate
         entry: uv run --no-sync kcutedsl check --strict-ci

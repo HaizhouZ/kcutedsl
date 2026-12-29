@@ -33,10 +33,7 @@ jobs:
       - name: Install Python 3.12 and locked dev dependencies
         run: uv sync --frozen
 
-      - name: Run automated framework completeness & Tach boundary verifier
-        run: uv run --no-sync kcutedsl verify-framework
-
-      - name: Run unified kCuteDSL DbC self-verification gate
+      - name: Run unified kCuteDSL DbC self-verification gate (includes verify-framework)
         run: uv run --no-sync kcutedsl check --strict-ci
 
       - name: Emit machine-readable AST/ownership lint & audit reports

@@ -56,25 +56,34 @@ def assert_graph_capture_matches_eager(
     rtol: float = 0.0,
     atol: float = 0.0,
 ) -> None:
-    """Prove that CUDA Graph capture + replay matches eager execution on a non-default stream."""
+    """Prove that CUDA Graph capture + replay matches eager execution on a non-default stream.
+
+    ``output_buffer`` may be a single device tensor or a sequence of output tensors.
+    """
     import torch
 
+    buffers = list(output_buffer) if isinstance(output_buffer, (list, tuple)) else [output_buffer]
+
     eager_stream = CudaStream.create()
-    output_buffer.zero_()
+    for buf in buffers:
+        buf.zero_()
     launch_fn(eager_stream)
     eager_stream.synchronize()
-    eager_snapshot = output_buffer.clone()
+    eager_snapshots = [buf.clone() for buf in buffers]
 
-    output_buffer.zero_()
+    for buf in buffers:
+        buf.zero_()
     with CudaGraphRunner(warmup_iters=warmup_iters) as runner:
         runner.capture(launch_fn, owner=owner)
-        output_buffer.zero_()
+        for buf in buffers:
+            buf.zero_()
         runner.replay(sync=True)
 
-    torch.testing.assert_close(
-        output_buffer,
-        eager_snapshot,
-        rtol=rtol,
-        atol=atol,
-        msg="CUDA Graph replay output diverged from eager stream execution.",
-    )
+    for idx, (buf, snap) in enumerate(zip(buffers, eager_snapshots, strict=True)):
+        torch.testing.assert_close(
+            buf,
+            snap,
+            rtol=rtol,
+            atol=atol,
+            msg=f"CUDA Graph replay output #{idx} diverged from eager stream execution.",
+        )
