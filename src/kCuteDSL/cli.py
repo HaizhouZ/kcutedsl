@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -67,6 +70,50 @@ def audit_main(argv: list[str] | None = None) -> int:
     return _emit_diags(args, raw, "kcutedsl audit")
 
 
+def arch_graph_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="kcutedsl arch-graph",
+        description="Emit a Mermaid-safe module dependency graph from tach.toml.",
+    )
+    parser.add_argument(
+        "-o",
+        "--out",
+        default="-",
+        help="Output path, or '-' for stdout (default).",
+    )
+    return parser
+
+
+def arch_graph_main(argv: list[str] | None = None) -> int:
+    args = arch_graph_parser().parse_args(argv)
+    proc = subprocess.run(
+        [sys.executable, "-m", "tach", "show", "--mermaid", "-o", "-"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr or proc.stdout)
+        return proc.returncode
+
+    id_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)\b")
+    escaped_lines: list[str] = []
+    for line in proc.stdout.splitlines():
+        if line.startswith(("graph ", "    ")) or " --> " in line:
+            escaped_lines.append(
+                id_re.sub(
+                    lambda m: f'{m.group(1).replace(".", "_")}["{m.group(1)}"]',
+                    line,
+                )
+            )
+    output = "\n".join(escaped_lines) + "\n"
+    if args.out == "-":
+        sys.stdout.write(output)
+    else:
+        Path(args.out).write_text(output, encoding="utf-8")
+    return 0
+
+
 _SUBCOMMANDS: dict[
     str,
     tuple[str, Callable[[list[str] | None], int], Callable[[], argparse.ArgumentParser]],
@@ -75,6 +122,11 @@ _SUBCOMMANDS: dict[
     "lint": ("Run AST/trait/ownership linter (KC101-KC508)", lint_main, lint_parser),
     "audit": ("Run anti-cheating & sealed-module auditor (KA101-KA404)", audit_main, audit_parser),
     "aot": ("Compile AOT variants, emit CMake/.pyi stubs", aot_main, aot_parser),
+    "arch-graph": (
+        "Emit a Mermaid-safe module dependency graph from tach.toml",
+        arch_graph_main,
+        arch_graph_parser,
+    ),
     "new-op": ("Scaffold a canonical kCuteDSL operator", new_op_main, new_op_parser),
     "explain": ("Look up canonical rule definitions & fix recipes", explain_main, explain_parser),
     "verify-framework": (

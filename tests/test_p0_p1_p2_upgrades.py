@@ -251,18 +251,35 @@ def test_cuda_event_linear_typestate_and_capture_safety() -> None:
         with pytest.raises(ConceptError, match="before record"):
             ev.synchronize()
 
-        s1.record_event(ev)
-        assert ev.is_recorded
-        # Device-side cross-stream wait IS legal inside CUDA Graph capture
-        with capture_scope():
-            s2.wait_event(ev)
-            # Host synchronize IS forbidden inside CUDA Graph capture
-            with pytest.raises(ConceptError, match="forbidden during CUDA Graph capture"):
-                ev.synchronize()
-
-        ev.synchronize()
+        # Host synchronize IS forbidden inside CUDA Graph capture even before record
+        with (
+            capture_scope(),
+            pytest.raises(ConceptError, match="forbidden during CUDA Graph capture"),
+        ):
+            ev.synchronize()
 
     # After exiting context manager, event is closed and cannot be reused
     assert ev.is_closed  # kcutedsl: ignore=KC203 reason="verifying closed state flag"
     with pytest.raises(ConceptError, match="closed CudaEvent"):
         ev.record(s1)  # kcutedsl: ignore=KC203 reason="verifying post-close error"
+
+
+@pytest.mark.cuda
+def test_cuda_event_and_stream_driver_roundtrip() -> None:
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.fail("Live CUDA GPU required for @pytest.mark.cuda test")
+    # Ensure CUDA primary context is active before raw driver stream/event calls.
+    _ = torch.empty(1, device="cuda")
+    s1 = CudaStream.create()
+    s2 = CudaStream.create()
+    with CudaEvent() as ev:
+        s1.record_event(ev)
+        assert ev.is_recorded
+        with capture_scope():
+            s2.wait_event(ev)
+            with pytest.raises(ConceptError, match="forbidden during CUDA Graph capture"):
+                ev.synchronize()
+        ev.synchronize()
+    assert ev.is_closed  # kcutedsl: ignore=KC203 reason="verifying closed state flag"

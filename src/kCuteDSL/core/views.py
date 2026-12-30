@@ -46,7 +46,9 @@ def _import_cutlass() -> tuple[Any, Any]:
 def extract_mlir(value: Any) -> list[Any]:
     if hasattr(value, "__extract_mlir_values__"):
         return list(value.__extract_mlir_values__())
-    try:
+    import importlib.util
+
+    if importlib.util.find_spec("cutlass") is not None:
         import cutlass
 
         extracted = list(cutlass.extract_mlir_values(value))
@@ -55,15 +57,15 @@ def extract_mlir(value: Any) -> list[Any]:
         is_dyn_fn = getattr(cutlass, "is_dynamic_expression", None)
         if callable(is_dyn_fn) and is_dyn_fn(value):
             return extracted
-    except ImportError:
-        pass
     return [value]
 
 
 def _reconstruct_mlir(template: Any, values: list[Any]) -> Any:
     if hasattr(template, "__new_from_mlir_values__"):
         return template.__new_from_mlir_values__(values)
-    try:
+    import importlib.util
+
+    if importlib.util.find_spec("cutlass") is not None:
         import cutlass
 
         is_dyn_fn = getattr(cutlass, "is_dynamic_expression", None)
@@ -72,8 +74,6 @@ def _reconstruct_mlir(template: Any, values: list[Any]) -> Any:
             or (callable(is_dyn_fn) and is_dyn_fn(template))
         ):
             return cutlass.new_from_mlir_values(template, values)
-    except ImportError:
-        pass
     return values[0] if len(values) == 1 else template
 
 

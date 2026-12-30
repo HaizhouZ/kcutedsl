@@ -379,3 +379,18 @@ rule:
     - pattern: pytest.skip($$$)
     - kind: decorator
       regex: "@pytest\\.mark\\.(skip|xfail)\\b"
+---
+id: KA105-import-pass
+language: python
+severity: error
+message: "Silent 'except ImportError: pass' fallback is forbidden; fail closed with an explicit error."
+rule:
+  kind: except_clause
+  all:
+    - has:
+        kind: identifier
+        regex: "^(ImportError|ModuleNotFoundError)$"
+    - has:
+        kind: block
+        has:
+          kind: pass_statement

@@ -35,9 +35,23 @@ def launch(stream: Any) -> None:
 def bad_test() -> None:
     _ = cast(int, "x")
     pytest.skip("bypass")
+    try:
+        import nonexistent_gpu_lib
+    except ImportError:
+        pass
 """
     codes = {d.code for d in run_ast_grep_source(bad_src)}
-    assert {"KC103", "KC302", "KC303", "KC401", "KC504", "KC506", "KA104", "KA202"} <= codes
+    assert {
+        "KC103",
+        "KC302",
+        "KC303",
+        "KC401",
+        "KC504",
+        "KC506",
+        "KA104",
+        "KA105",
+        "KA202",
+    } <= codes
 
 
 def test_security_loopholes_closed(tmp_path: Path) -> None:

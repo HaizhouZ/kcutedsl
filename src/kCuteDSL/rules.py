@@ -210,6 +210,13 @@ _RAW_RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "test",
     ),
     (
+        "KA105",
+        "no_silent_import_fallback",
+        "Silent 'except ImportError: pass' fallback hides missing dependencies.",
+        "Fail closed by raising RuntimeError/ImportError with a clear message.",
+        "ver",
+    ),
+    (
         "KA201",
         "ignore_audit",
         "Trivial or filler ignore reason (< 8 chars or 'ok'/'todo'/'hack').",

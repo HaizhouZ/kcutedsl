@@ -33,8 +33,12 @@ uv run kcutedsl check --changed --fix --stop-on-fail --format json
 uv run kcutedsl check --strict-ci
 ```
 
-## 4. Skills Routing (Read On Demand)
-| Skill Path | When to Read |
+## 4. `kCuteDSL` Installation & Skills (Do NOT Copy `skills/` Into This Repo)
+- Install `kCuteDSL` as a dependency (e.g. `uv add kcutedsl` or `uv add --editable <path>`); **do NOT copy `skills/` into downstream repositories**.
+- Look up rules directly from the installed package via `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>`.
+- On-demand skills live inside the **upstream `kCuteDSL` package** (read there, do not vendor here):
+
+| Upstream Skill Path | When to Read |
 |---|---|
 | `skills/kcutedsl-arch/SKILL.md` | Module/interface boundaries (`tach.toml`), `icontract`, `@host_contract` |
 | `skills/kcutedsl-authoring/SKILL.md` | Authoring `Spec`/`Workspace`/`KernelComponent`/`CuteKernel` & `KC*` fixes |
