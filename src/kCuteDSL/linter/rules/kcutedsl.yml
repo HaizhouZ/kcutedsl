@@ -394,3 +394,42 @@ rule:
         kind: block
         has:
           kind: pass_statement
+---
+id: KA405-host-comm
+language: python
+severity: error
+ignores:
+  - "**/tests/**"
+  - "**/test_*.py"
+message: "Host-device communication (.cpu/.numpy/.item/.tolist/.synchronize/cudaMemcpy) is forbidden in sealed/GPU modules unless explicitly scoped with allow_host_comm(reason=\"...\")."
+rule:
+  any:
+    - pattern: $OBJ.cpu()
+    - pattern: $OBJ.numpy()
+    - pattern: $OBJ.item()
+    - pattern: $OBJ.tolist()
+    - pattern: $OBJ.synchronize($$$)
+    - pattern: cudaDeviceSynchronize($$$)
+    - pattern: cudaStreamSynchronize($$$)
+    - pattern: cudaMemcpy($$$)
+    - pattern: cudaMemcpyAsync($$$)
+    - pattern: cuMemcpyDtoH($$$)
+    - pattern: cuMemcpyHtoD($$$)
+    - pattern: $OBJ.to("cpu")
+    - pattern: $OBJ.to("cuda")
+    - pattern: $OBJ.to(device="cpu")
+    - pattern: $OBJ.to(device="cuda")
+  not:
+    any:
+      - inside:
+          kind: decorated_definition
+          stopBy: end
+          has:
+            kind: decorator
+            regex: "@([A-Za-z0-9_.]+\\.)?allow_host_comm\\("
+      - inside:
+          kind: with_statement
+          stopBy: end
+          has:
+            kind: with_clause
+            regex: "allow_host_comm\\("

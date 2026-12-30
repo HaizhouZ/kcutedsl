@@ -7,6 +7,7 @@ from typing import Any
 
 from kCuteDSL.aot.graph import CudaGraphRunner
 from kCuteDSL.aot.stream import CudaStream
+from kCuteDSL.core import allow_host_comm
 
 
 def assert_kernel_matches_ref(
@@ -30,7 +31,8 @@ def assert_kernel_matches_ref(
         res = kernel_callable(*inputs, stream=active_stream)
         actual_list = list(res) if isinstance(res, tuple) else [res]
 
-    active_stream.synchronize()
+    with allow_host_comm(reason="host differential check waits for kernel output before assert"):
+        active_stream.synchronize()
 
     expected = ref_callable(*inputs)
     expected_list = list(expected) if isinstance(expected, tuple) else [expected]
@@ -68,7 +70,8 @@ def assert_graph_capture_matches_eager(
     for buf in buffers:
         buf.zero_()
     launch_fn(eager_stream)
-    eager_stream.synchronize()
+    with allow_host_comm(reason="host differential test snapshots eager output before capture"):
+        eager_stream.synchronize()
     eager_snapshots = [buf.clone() for buf in buffers]
 
     for buf in buffers:

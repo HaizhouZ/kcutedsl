@@ -217,6 +217,13 @@ _RAW_RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "ver",
     ),
     (
+        "KA405",
+        "no_unscoped_host_comm",
+        "Unscoped host-device communication (.cpu/.numpy/.item/.tolist/.synchronize) in GPU code.",
+        "Move work to GPU or scope minimal host lines with allow_host_comm(reason='...').",
+        "ver",
+    ),
+    (
         "KA201",
         "ignore_audit",
         "Trivial or filler ignore reason (< 8 chars or 'ok'/'todo'/'hack').",

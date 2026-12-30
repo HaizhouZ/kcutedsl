@@ -20,7 +20,8 @@ This repository uses **kCuteDSL** (strong-typed, OOP-first, Design-by-Contract f
   - Use `kCuteDSL.contracts` (`ContractBase`, `@require`, `@ensure`, `@invariant`, `@host_contract`) on host interfaces/specs/models ONLY — NEVER on `@cute.kernel`/`@cute.jit`.
   - Seal kCuteDSL directories under `[tool.kcutedsl].enforced_modules` with `strict_ci = true`.
 - **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, `except ImportError: pass` returning `None`/raw handles, CPU fallback paths inside GPU operators, fake CPU mocks, silent full-step (`alpha=1.0`) acceptance when a line search rejects a step, silently discarded strategy parameters (`_ = arg`), or fail-open checks — always fail closed and fix the root cause.
-- **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>` for exact remediation recipes for all `KC101`–`KC508` and `KA101`–`KA404` rules.
+- **Non-Intrusive Testing Policy (Ask Before Bypassing User APIs)**: End-to-end and benchmark tests MUST exercise the public user API by default (never silently bypass top-level entrypoints to call lower-level internals or swap in test-only solver fallbacks). When an **intrusive unit test** genuinely needs to call internal/lower-level APIs directly, ask the user for explicit confirmation first and label it as a unit test — never report its timing as an end-to-end benchmark.
+- **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>` for exact remediation recipes for all `KC101`–`KC508` and `KA101`–`KA405` rules.
 
 ## 2. Domain Architecture Rules (User-Decided)
 <!-- Record project-specific architecture contracts approved by the user here, and mirror them in tach.toml and tests/. Do not change these without explicit user approval. -->

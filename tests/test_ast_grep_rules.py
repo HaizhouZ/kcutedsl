@@ -39,6 +39,10 @@ def bad_test() -> None:
         import nonexistent_gpu_lib
     except ImportError:
         pass
+
+class NonLaunchHotPath:
+    def eval_and_linearize(self, x: Any) -> Any:
+        return x.detach().cpu().numpy()
 """
     codes = {d.code for d in run_ast_grep_source(bad_src)}
     assert {
@@ -51,6 +55,7 @@ def bad_test() -> None:
         "KA104",
         "KA105",
         "KA202",
+        "KA405",
     } <= codes
 
 
