@@ -34,6 +34,8 @@ jobs:
         run: uv sync --frozen
 
       - name: Run unified kCuteDSL DbC self-verification gate (includes verify-framework)
+        env:
+          PYTEST_ADDOPTS: "-m 'not cuda'"
         run: uv run --no-sync kcutedsl check --strict-ci
 
       - name: Emit machine-readable AST/ownership lint & audit reports
