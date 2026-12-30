@@ -262,24 +262,3 @@ def test_cuda_event_linear_typestate_and_capture_safety() -> None:
     assert ev.is_closed  # kcutedsl: ignore=KC203 reason="verifying closed state flag"
     with pytest.raises(ConceptError, match="closed CudaEvent"):
         ev.record(s1)  # kcutedsl: ignore=KC203 reason="verifying post-close error"
-
-
-@pytest.mark.cuda
-def test_cuda_event_and_stream_driver_roundtrip() -> None:
-    import torch
-
-    if not torch.cuda.is_available():
-        pytest.fail("Live CUDA GPU required for @pytest.mark.cuda test")
-    # Ensure CUDA primary context is active before raw driver stream/event calls.
-    _ = torch.empty(1, device="cuda")
-    s1 = CudaStream.create()
-    s2 = CudaStream.create()
-    with CudaEvent() as ev:
-        s1.record_event(ev)
-        assert ev.is_recorded
-        with capture_scope():
-            s2.wait_event(ev)
-            with pytest.raises(ConceptError, match="forbidden during CUDA Graph capture"):
-                ev.synchronize()
-        ev.synchronize()
-    assert ev.is_closed  # kcutedsl: ignore=KC203 reason="verifying closed state flag"

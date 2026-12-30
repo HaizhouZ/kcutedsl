@@ -43,6 +43,27 @@ def _has_live_cutedsl_gpu() -> bool:
 
 HAS_LIVE_GPU = _has_live_cutedsl_gpu()
 
+
+@pytest.mark.cuda
+@pytest.mark.skipif(not HAS_LIVE_GPU, reason="Requires live NVIDIA GPU + cuda-python + torch")
+def test_cuda_event_and_stream_driver_roundtrip() -> None:
+    """Verify pure ``cuda.bindings.driver`` CudaStream/CudaEvent lifecycle on live GPU."""
+    from kCuteDSL.aot.stream import capture_scope
+    from kCuteDSL.traits import ConceptError
+
+    s1 = CudaStream.create()
+    s2 = CudaStream.create()
+    with CudaEvent() as ev:
+        s1.record_event(ev)
+        assert ev.is_recorded
+        with capture_scope():
+            s2.wait_event(ev)
+            with pytest.raises(ConceptError, match="forbidden during CUDA Graph capture"):
+                ev.synchronize()
+        ev.synchronize()
+    assert ev.is_closed  # kcutedsl: ignore=KC203 reason="verifying closed state flag"
+
+
 cutlass: Any
 cute: Any
 try:
