@@ -23,7 +23,8 @@ Every change (human or AI) MUST obey the contracts and unified verification gate
   - `__init_subclass__`: class invariants (`KC104`, `KC402`, `KC502`, `KC503`, `KC505`, `KC507`).
   - `kCuteDSL.contracts` (`ContractBase`, `@require`, `@ensure`, `@invariant`, `@host_contract`): host-only DbC — NEVER decorate `@cute.kernel`/`@cute.jit`.
   - Sealed-module CI (`[tool.kcutedsl].enforced_modules` + `--strict-ci`): enforces `KA101`–`KA404`.
-- **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, CPU fallback paths inside GPU operators, fake CPU mocks, or fail-open checks — always fail closed and fix the root cause.
+- **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, `except ImportError: pass` returning `None`/raw handles, CPU fallback paths inside GPU operators, fake CPU mocks, silent full-step (`alpha=1.0`) acceptance when a line search rejects a step, silently discarded strategy parameters (`_ = arg`), or fail-open checks — always fail closed and fix the root cause.
+- **Auto-Generated Architecture Graphs**: Always generate module dependency diagrams with `uv run tach show --mermaid -o -` — NEVER hand-draw them in docs (escape dotted IDs for Mermaid rendering).
 - **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>`.
 
 ## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)

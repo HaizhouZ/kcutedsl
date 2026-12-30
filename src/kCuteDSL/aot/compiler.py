@@ -7,10 +7,12 @@ import importlib.util
 import inspect
 import json
 import subprocess
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from kCuteDSL.aot.graph import CudaGraphRunner
 from kCuteDSL.aot.stream import CudaStream
 from kCuteDSL.contracts import ContractBase, ensure, invariant
 from kCuteDSL.traits import (
@@ -208,6 +210,25 @@ class AotArtifact:
             else:
                 converted.append(tensor)
         return self._compiled_fn(*converted, cute_stream)
+
+    def capture_graph(
+        self,
+        *tensors: Any,
+        stream: CudaStream | Any | None = None,
+        warmup_iters: int = 3,
+        workspaces: Sequence[Any] = (),
+        auto_recapture: bool = False,
+    ) -> CudaGraphRunner:
+        """Capture this AOT kernel invocation into a driver-backed ``CudaGraphRunner``."""
+        resolved_stream = CudaStream.create() if stream is None else CudaStream.from_raw(stream)
+        return CudaGraphRunner(
+            stream=resolved_stream,
+            warmup_iters=warmup_iters,
+            auto_recapture=auto_recapture,
+        ).capture(
+            lambda st: self(*tensors, stream=st),
+            workspaces=workspaces,
+        )
 
     def export_c(
         self,

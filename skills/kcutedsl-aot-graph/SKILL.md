@@ -55,10 +55,16 @@ def aot_signature(self) -> AotSpec:
 
 1. **Always create a non-default stream** for CUDA Graph capture via `stream = CudaStream.create()`. Never capture on legacy default stream `0` (`CudaStream.require_non_default()` enforces this).
 2. **Zero host-device communication inside capture (`KC401`)**: `kcutedsl lint` (`KC401`) and `CudaStream.synchronize()` reject host syncs and D2H/H2D transfers. **Avoid host-device communication whenever possible** (keep reductions/stopping checks on-device or use `CudaEvent`). Only as a last resort *outside* CUDA Graph capture, scope the minimal lines with `with allow_host_comm(reason="<concrete reason>"):` (or `@allow_host_comm(reason="...")`).
-3. **Always verify capture equivalence** using `assert_graph_capture_matches_eager`:
+3. **Driver-backed `CudaGraphRunner` (`cuda.bindings.driver`, zero `import torch`)**: capture and replay directly via `cuStreamBeginCapture` / `cuStreamEndCapture` / `cuGraphInstantiate` / `cuGraphLaunch` (`cuGraphExecDestroy` / `cuGraphDestroy` on `close()`). For AOT kernels, call `artifact.capture_graph(...)` directly, or wrap multi-kernel launches in `CudaGraphRunner`:
    ```python
+   # One-line AOT capture:
+   with artifact.capture_graph(a, b, c, stream=CudaStream.create(), warmup_iters=3) as runner:
+       runner.replay(sync=True)
+
+   # Multi-kernel capture:
    with CudaGraphRunner(warmup_iters=3) as runner:
        runner.capture(lambda st: artifact(a, b, c, stream=st), owner=kernel)
        runner.replay(sync=True)
    ```
+   Always verify capture equivalence using `assert_graph_capture_matches_eager`.
 4. **Static buffer addresses**: During replay, copy new input data into the captured input buffers (`a.copy_(new_a)`) before calling `runner.replay()`.

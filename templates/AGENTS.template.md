@@ -15,13 +15,17 @@ This repository uses **kCuteDSL** (strong-typed, OOP-first, Design-by-Contract f
   4. `kernel.py`: `@aot_kernel` `CuteKernel` importing `cute`/`cutlass` from `kCuteDSL.dsl`, explicit `stream: CuteStreamLike`, zero host-device communication/sync (`KC401` — avoid `allow_host_comm` whenever possible; only as a last resort outside CUDA Graph capture, use `with allow_host_comm(reason="..."):`), and 1:1 `aot_signature()` ↔ `launch()` capability views.
   5. `model.py` (optional): pure-Python `IndexModel` & `@symbolic_verified` contracts.
 - **Design by Contract & Module Boundaries**:
-  - Enforce module dependencies and public interfaces with `tach.toml` (`tach check`).
+  - **User-Owned Domain Architecture**: Domain abstractions, public `[[interfaces]]` in `tach.toml`, core data contracts, and allowed cross-module inputs/outputs MUST be decided by the user — agents MUST NOT invent bypass data containers, god-interfaces, or unapproved public exports. Whenever the user decides or revises a domain architecture rule, persist it under **Section 2 (Domain Architecture Rules)** below and enforce it in `tach.toml` (plus architecture-invariant tests in `tests/` when applicable).
+  - Enforce module dependencies and public interfaces with `tach.toml` (`tach check`). Auto-generate module dependency diagrams with `uv run tach show --mermaid -o -` — NEVER hand-draw them in docs.
   - Use `kCuteDSL.contracts` (`ContractBase`, `@require`, `@ensure`, `@invariant`, `@host_contract`) on host interfaces/specs/models ONLY — NEVER on `@cute.kernel`/`@cute.jit`.
   - Seal kCuteDSL directories under `[tool.kcutedsl].enforced_modules` with `strict_ci = true`.
-- **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, CPU fallback paths inside GPU operators, fake CPU mocks, or fail-open checks — always fail closed and fix the root cause.
+- **Zero Fallback Policy**: NEVER write `try/except` fake `cute`/`cutlass` fallbacks, `except ImportError: pass` returning `None`/raw handles, CPU fallback paths inside GPU operators, fake CPU mocks, silent full-step (`alpha=1.0`) acceptance when a line search rejects a step, silently discarded strategy parameters (`_ = arg`), or fail-open checks — always fail closed and fix the root cause.
 - **Rule Lookup (Single Source of Truth)**: Run `uv run kcutedsl explain --all` or `uv run kcutedsl explain <CODE>` for exact remediation recipes for all `KC101`–`KC508` and `KA101`–`KA404` rules.
 
-## 2. Unified Verification Gate (Never Bypass CI or `--no-verify`)
+## 2. Domain Architecture Rules (User-Decided)
+<!-- Record project-specific architecture contracts approved by the user here, and mirror them in tach.toml and tests/. Do not change these without explicit user approval. -->
+
+## 3. Unified Verification Gate (Never Bypass CI or `--no-verify`)
 ```bash
 # Fast incremental loop (auto-format + stop on first failure + next_command):
 uv run kcutedsl check --changed --fix --stop-on-fail --format json
@@ -29,7 +33,7 @@ uv run kcutedsl check --changed --fix --stop-on-fail --format json
 uv run kcutedsl check --strict-ci
 ```
 
-## 3. Skills Routing (Read On Demand)
+## 4. Skills Routing (Read On Demand)
 | Skill Path | When to Read |
 |---|---|
 | `skills/kcutedsl-arch/SKILL.md` | Module/interface boundaries (`tach.toml`), `icontract`, `@host_contract` |

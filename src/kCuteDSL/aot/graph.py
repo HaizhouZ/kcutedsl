@@ -50,6 +50,7 @@ class CudaGraphRunner:
         self._warmup_iters = warmup_iters
         self._auto_recapture = auto_recapture
         self._graph: Any = None
+        self._graph_exec: Any = None
         self._captured = False
         self._closed = False
         self._watched_workspaces: list[tuple[Any, int]] = []
@@ -94,6 +95,34 @@ class CudaGraphRunner:
                     "auto_recapture=True."
                 )
 
+    @staticmethod
+    def _load_driver() -> Any:
+        try:
+            import cuda.bindings.driver as cuda_driver
+        except ImportError as exc:
+            raise RuntimeError(
+                "cuda-python (cuda.bindings.driver) is required for CudaGraphRunner."
+            ) from exc
+        return cuda_driver
+
+    @staticmethod
+    def _check_cu(cuda_driver: Any, err: Any, op: str) -> None:
+        if err != cuda_driver.CUresult.CUDA_SUCCESS:
+            raise RuntimeError(f"CUDA Driver error in {op}: {err}")
+
+    def _destroy_graph(self) -> None:
+        if self._graph_exec is None and self._graph is None:
+            return
+        cuda_driver = self._load_driver()
+        if self._graph_exec is not None:
+            (err,) = cuda_driver.cuGraphExecDestroy(self._graph_exec)
+            self._graph_exec = None
+            self._check_cu(cuda_driver, err, "cuGraphExecDestroy")
+        if self._graph is not None:
+            (err,) = cuda_driver.cuGraphDestroy(self._graph)
+            self._graph = None
+            self._check_cu(cuda_driver, err, "cuGraphDestroy")
+
     def capture(
         self,
         launch_fn: Callable[[CudaStream], None],
@@ -102,7 +131,7 @@ class CudaGraphRunner:
         workspaces: Sequence[Any] = (),
         auto_recapture: bool | None = None,
     ) -> CudaGraphRunner:
-        """Warm up and capture ``launch_fn(stream)`` into a CUDA Graph."""
+        """Warm up and capture ``launch_fn(stream)`` via ``cuda.bindings.driver``."""
         if self._closed:
             raise ConceptError("Cannot capture on a closed CudaGraphRunner.")
         if owner is not None and not satisfies(owner, GraphCapturable):
@@ -112,33 +141,45 @@ class CudaGraphRunner:
         if auto_recapture is not None:
             self._auto_recapture = auto_recapture
 
-        try:
-            import torch
-        except ImportError as exc:
-            raise RuntimeError("PyTorch with CUDA is required for CudaGraphRunner.") from exc
-
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA device is required for CudaGraphRunner.capture().")
+        cuda_driver = self._load_driver()
 
         if self._stream is None:
             self._stream = CudaStream.create()
         self._stream.require_non_default()
 
-        torch_stream = self._stream.torch_stream
-        if torch_stream is None:
-            torch_stream = torch.cuda.ExternalStream(self._stream.handle)
+        cu_stream = cuda_driver.CUstream(self._stream.handle)
 
         # Warm up kernel & AOT/JIT dispatch state before graph capture.
-        with torch.cuda.stream(torch_stream):
-            for _ in range(self._warmup_iters):
-                launch_fn(self._stream)
-        torch_stream.synchronize()
-
-        graph = torch.cuda.CUDAGraph()
-        with torch.cuda.graph(graph, stream=torch_stream), capture_scope():
+        for _ in range(self._warmup_iters):
             launch_fn(self._stream)
+        (err,) = cuda_driver.cuStreamSynchronize(cu_stream)
+        self._check_cu(cuda_driver, err, "cuStreamSynchronize (warmup)")
 
-        self._graph = graph
+        self._destroy_graph()
+
+        (err,) = cuda_driver.cuStreamBeginCapture(
+            cu_stream,
+            cuda_driver.CUstreamCaptureMode.CU_STREAM_CAPTURE_MODE_GLOBAL,
+        )
+        self._check_cu(cuda_driver, err, "cuStreamBeginCapture")
+        try:
+            with capture_scope():
+                launch_fn(self._stream)
+        except BaseException:
+            # Always terminate capture cleanly on exception (fail closed).
+            cuda_driver.cuStreamEndCapture(cu_stream)
+            raise
+
+        err, cu_graph = cuda_driver.cuStreamEndCapture(cu_stream)
+        self._check_cu(cuda_driver, err, "cuStreamEndCapture")
+
+        err, cu_graph_exec = cuda_driver.cuGraphInstantiate(cu_graph, 0)
+        if err != cuda_driver.CUresult.CUDA_SUCCESS:
+            cuda_driver.cuGraphDestroy(cu_graph)
+            self._check_cu(cuda_driver, err, "cuGraphInstantiate")
+
+        self._graph = cu_graph
+        self._graph_exec = cu_graph_exec
         self._captured = True
         self._capture_fn = launch_fn
         self._capture_owner = owner
@@ -147,10 +188,10 @@ class CudaGraphRunner:
 
     @host_contract
     def replay(self, *, sync: bool = False) -> None:
-        """Replay the captured CUDA Graph onto its capture stream."""
+        """Replay the captured CUDA Graph onto its capture stream via ``cuGraphLaunch``."""
         if self._closed:
             raise ConceptError("Cannot replay a closed CudaGraphRunner.")
-        if not self._captured or self._graph is None:
+        if not self._captured or self._graph_exec is None or self._stream is None:
             raise ConceptError("CudaGraphRunner.replay() called before capture().")
         if self.is_stale():
             if self._auto_recapture and self._capture_fn is not None:
@@ -162,15 +203,19 @@ class CudaGraphRunner:
                 )
             else:
                 self.assert_fresh()
-        self._graph.replay()
-        if sync and self._stream is not None:
-            self._stream.synchronize()
+        cuda_driver = self._load_driver()
+        cu_stream = cuda_driver.CUstream(self._stream.handle)
+        (err,) = cuda_driver.cuGraphLaunch(self._graph_exec, cu_stream)
+        self._check_cu(cuda_driver, err, "cuGraphLaunch")
+        if sync:
+            (err,) = cuda_driver.cuStreamSynchronize(cu_stream)
+            self._check_cu(cuda_driver, err, "cuStreamSynchronize (replay)")
 
     @ensure(lambda self: not self.is_captured, "closed runner must not remain captured")
     def close(self) -> None:
-        """Release underlying CUDA Graph resources."""
+        """Release underlying CUDA Graph resources via ``cuda.bindings.driver``."""
         if not self._closed:
-            self._graph = None
+            self._destroy_graph()
             self._captured = False
             self._closed = True
             self._watched_workspaces = []
