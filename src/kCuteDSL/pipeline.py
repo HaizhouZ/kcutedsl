@@ -316,7 +316,7 @@ def run_pipeline(
         if changed_only and not strict_ci and importlib.util.find_spec("testmon") is not None:
             pt_cmd.append("--testmon")
         elif not pytest_targets and importlib.util.find_spec("xdist") is not None:
-            pt_cmd.extend(["-n", "4", "--dist", "loadscope"])
+            pt_cmd.extend(["-n", "4", "--dist", "loadgroup"])
         if effective_sym and not pytest_targets:
             pt_cmd.extend(["-m", "not symbolic"])
         pt_cmd.extend(pytest_targets or [])
