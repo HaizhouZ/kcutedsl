@@ -7,6 +7,7 @@ import ast
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -358,19 +359,39 @@ def run_pipeline(
         tach_cmd = [sys.executable, "-m", "tach", "check", *(["--exact"] if strict_ci else [])]
         tach_rc, tach_out = _run_subprocess(tach_cmd) if tach_ran else (0, "")
         tach_ok = tach_rc == 0
-        audit_ok = not audit_diags and tach_ok
+        lock_ran = strict_ci and Path("pyproject.toml").is_file() and Path("uv.lock").is_file()
+        lock_ok = True
+        lock_out = ""
+        if lock_ran:
+            uv_bin = shutil.which("uv")
+            if uv_bin is not None:
+                lock_rc, lock_out = _run_subprocess([uv_bin, "lock", "--check", "--offline"])
+                if lock_rc != 0:
+                    lock_ok = False
+        audit_ok = not audit_diags and tach_ok and lock_ok
         audit_details: Any = [d.to_dict() for d in audit_diags]
-        if not tach_ok:
-            audit_details = {"audit": audit_details, "tach": tach_out}
+        if not tach_ok or not lock_ok:
+            audit_details = {"audit": audit_details}
+            if not tach_ok:
+                audit_details["tach"] = tach_out
+            if not lock_ok:
+                audit_details["uv_lock"] = lock_out
         return StageReport(
             "audit",
             audit_ok,
-            f"0 audit findings{' + tach check passed' if tach_ran and tach_ok else ''}."
+            (
+                f"0 audit findings{' + tach check passed' if tach_ran and tach_ok else ''}"
+                f"{' + uv lock --check passed' if lock_ran and lock_ok else ''}."
+            )
             if audit_ok
             else (
                 "tach check reported boundary violation(s)."
                 if not tach_ok
-                else f"{len(audit_diags)} audit finding(s)."
+                else (
+                    "uv.lock is out of sync with pyproject.toml (run 'uv lock')."
+                    if not lock_ok
+                    else f"{len(audit_diags)} audit finding(s)."
+                )
             ),
             None
             if audit_ok
