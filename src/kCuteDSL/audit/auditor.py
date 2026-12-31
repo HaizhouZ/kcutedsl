@@ -67,6 +67,7 @@ _ALLOWED_SEALED_IMPORT_ROOTS = frozenset(
         "typing_extensions",
         "kCuteDSL",
         "cutlass",
+        "cuda",
     ]
 )
 _FORBIDDEN_BYPASS_CALLS = frozenset(
